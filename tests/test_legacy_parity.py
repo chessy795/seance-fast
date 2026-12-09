@@ -63,6 +63,16 @@ def test_compiled_galc_overlapping_and_wildcard_matches() -> None:
     assert vals[idx_rel] == 2 / 4
 
 
+def test_vader_reuses_single_analyzer_and_is_stateless() -> None:
+    lex = load_lexicons()
+    eng = SeanceEngine(lex, mode="legacy")
+    a = eng.score_text("This is wonderful and amazing!")
+    b = eng.score_text("This is terrible and horrible!")
+    a2 = eng.score_text("This is wonderful and amazing!")
+    assert a == a2
+    assert a != b
+
+
 def test_legacy_matches_original_n200_bytes(tmp_path: Path) -> None:
     out_csv = tmp_path / "fast_n200.csv"
     n, _ = process_directory(CORPUS_N200, out_csv, mode="legacy")

@@ -117,6 +117,9 @@ class SeanceEngine:
         self.lex = lexicons
         self.mode = mode
         self.header = build_legacy_header()
+        self._vader = SentimentIntensityAnalyzer(
+            self.lex.vader_lexicon_path, self.lex.vader_emoji_path
+        )
 
     def _galc_counts_all(self, text: str, nwords: int) -> list[float]:
         if nwords == 0:
@@ -285,10 +288,7 @@ class SeanceEngine:
 
     def _run_vader(self, raw_text: str) -> list[float | str]:
         try:
-            analyzer = SentimentIntensityAnalyzer(
-                self.lex.vader_lexicon_path, self.lex.vader_emoji_path
-            )
-            vs = analyzer.polarity_scores(raw_text)
+            vs = self._vader.polarity_scores(raw_text)
             return [vs["neg"], vs["neu"], vs["pos"], vs["compound"]]
         except UnicodeEncodeError:
             return ["Error", "Error", "Error", "Error"]
