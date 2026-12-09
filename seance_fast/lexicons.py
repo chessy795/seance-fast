@@ -93,12 +93,18 @@ LASSWELL_KEYS = [
     "Notlw_Lasswell", "Timespc_Lasswell", "formlw_Lasswell",
 ]
 
+ALL_LISTDICT_KEYS = NRC_KEYS + GI_KEYS + LASSWELL_KEYS
+NRC_SLICE = slice(0, len(NRC_KEYS))
+GI_SLICE = slice(len(NRC_KEYS), len(NRC_KEYS) + len(GI_KEYS))
+LASSWELL_SLICE = slice(len(NRC_KEYS) + len(GI_KEYS), len(ALL_LISTDICT_KEYS))
+
 
 @dataclass
 class LexiconBundle:
     data_dir: Path
     affect_dict: dict[str, list[str]]
     gi_dict: dict[str, set[str]]
+    listdict_index: dict[str, tuple[int, ...]]
     lemma_dict: dict[str, str]
     valence: dict[str, str]
     arousal: dict[str, str]
@@ -148,10 +154,31 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
     lu_hui_positive = frozenset((d / "positive_words.txt").read_text(encoding="utf-8").split("\n"))
     lu_hui_negative = frozenset((d / "negative_words.txt").read_text(encoding="utf-8").split("\n"))
 
+    # Precompute inverted index: token -> tuple of category indices in ALL_LISTDICT_KEYS,
+    # folding in lemma fallback while never double-counting a token within the same category.
+    word_to_cats: dict[str, set[int]] = {}
+    for cat_idx, key in enumerate(ALL_LISTDICT_KEYS):
+        for w in gi_dict[key]:
+            s = word_to_cats.get(w)
+            if s is None:
+                word_to_cats[w] = {cat_idx}
+            else:
+                s.add(cat_idx)
+
+    listdict_index: dict[str, tuple[int, ...]] = {}
+    for w in set(word_to_cats) | set(lemma_dict):
+        cats = set(word_to_cats.get(w, ()))
+        lem = lemma_dict.get(w)
+        if lem is not None and lem in word_to_cats:
+            cats |= word_to_cats[lem]
+        if cats:
+            listdict_index[w] = tuple(sorted(cats))
+
     return LexiconBundle(
         data_dir=d,
         affect_dict=affect_dict,
         gi_dict=gi_dict,
+        listdict_index=listdict_index,
         lemma_dict=lemma_dict,
         valence=_dict_builder(anew_lines, 1),
         arousal=_dict_builder(anew_lines, 2),

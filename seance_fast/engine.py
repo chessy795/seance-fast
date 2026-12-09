@@ -4,9 +4,21 @@ from __future__ import annotations
 import glob
 import os
 import re
+from collections import Counter
 from pathlib import Path
 
-from .lexicons import GALC_KEYS, GI_KEYS, LASSWELL_KEYS, NRC_KEYS, LexiconBundle, load_lexicons
+from .lexicons import (
+    ALL_LISTDICT_KEYS,
+    GALC_KEYS,
+    GI_KEYS,
+    GI_SLICE,
+    LASSWELL_KEYS,
+    LASSWELL_SLICE,
+    NRC_KEYS,
+    NRC_SLICE,
+    LexiconBundle,
+    load_lexicons,
+)
 from .vader_legacy import SentimentIntensityAnalyzer
 
 PUNCTUATION = (".", "!", "?", ",", ":", ";", "'", '"')
@@ -119,17 +131,19 @@ class SeanceEngine:
             counter += len(re.findall(my_regex, text, re.IGNORECASE))
         return safe_divide(counter, nwords)
 
-    def _listdict_count(self, key: str, in_text: list[str]) -> float:
-        counter = 0
+    def _listdict_counts_all(self, in_text: list[str]) -> list[float]:
         nwords = len(in_text)
-        target = self.lex.gi_dict[key]
-        lemma_dict = self.lex.lemma_dict
-        for word in in_text:
-            if word in target:
-                counter += 1
-            elif word in lemma_dict and lemma_dict[word] in target:
-                counter += 1
-        return safe_divide(counter, nwords)
+        n_cats = len(ALL_LISTDICT_KEYS)
+        if nwords == 0:
+            return [0] * n_cats
+        counts = [0] * n_cats
+        idx = self.lex.listdict_index
+        for word, freq in Counter(in_text).items():
+            cats = idx.get(word)
+            if cats is not None:
+                for k in cats:
+                    counts[k] += freq
+        return [c / nwords for c in counts]
 
     def _datadict_count(self, in_text: list[str], data_dict: dict[str, str], number: int) -> float:
         counter = 0
@@ -334,10 +348,10 @@ class SeanceEngine:
         values: list[float | str] = []
 
         # All Words
+        ld_all = self._listdict_counts_all(text_2)
         for key in GALC_KEYS:
             values.append(self._regex_count(key, text))
-        for key in NRC_KEYS:
-            values.append(self._listdict_count(key, text_2))
+        values.extend(ld_all[NRC_SLICE])
         for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
             values.append(self._datadict_count(text_2, dd, 0))
             values.append(self._datadict_count(text_2, dd, 1))
@@ -348,17 +362,15 @@ class SeanceEngine:
             values.append(self._ngram_datadict_count(text_2, dd))
         values.extend(self._run_vader(raw_text))
         values.extend(self._run_lu_hui(text_2, nwords))
-        for key in GI_KEYS:
-            values.append(self._listdict_count(key, text_2))
-        for key in LASSWELL_KEYS:
-            values.append(self._listdict_count(key, text_2))
+        values.extend(ld_all[GI_SLICE])
+        values.extend(ld_all[LASSWELL_SLICE])
 
         # Negation Controlled (neg_3)
         neg_3_joined = " ".join(neg_3_text)
+        ld_neg = self._listdict_counts_all(neg_3_text)
         for key in GALC_KEYS:
             values.append(self._regex_count(key, neg_3_joined))
-        for key in NRC_KEYS:
-            values.append(self._listdict_count(key, neg_3_text))
+        values.extend(ld_neg[NRC_SLICE])
         for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
             values.append(self._datadict_count(neg_3_text, dd, 0))
             values.append(self._datadict_count(neg_3_text, dd, 1))
@@ -368,10 +380,8 @@ class SeanceEngine:
         ):
             values.append(self._ngram_datadict_count(neg_3_text, dd))
         values.extend(self._run_lu_hui(neg_3_text, nwords))
-        for key in GI_KEYS:
-            values.append(self._listdict_count(key, neg_3_text))
-        for key in LASSWELL_KEYS:
-            values.append(self._listdict_count(key, neg_3_text))
+        values.extend(ld_neg[GI_SLICE])
+        values.extend(ld_neg[LASSWELL_SLICE])
 
         return nwords, values
 
