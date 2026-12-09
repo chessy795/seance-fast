@@ -41,6 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated subset of families: galc,emolex,anew,sentic,vader,huliu,gi,lasswell",
     )
     p.add_argument("--no-neg3", action="store_true", help="Omit _neg_3 columns")
+    p.add_argument("--with-coverage", action="store_true", help="Include per-family matched token hit counts")
+    p.add_argument("--diff-report", default=None, help="Write legacy-vs-corrected diff summary to path")
     p.add_argument("--text-col", default=None, help="Text column name when input is a table file")
     p.add_argument("--id-col", default=None, help="ID column name when input is a table file")
     p.add_argument("--profile", default=None, help="Optional cProfile output path")
@@ -58,8 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         round_digits=args.round,
         families=args.families,
         include_neg3=not args.no_neg3,
+        with_coverage=args.with_coverage,
         text_col=args.text_col,
         id_col=args.id_col,
+        diff_report=args.diff_report,
     )
     if args.profile:
         prof = cProfile.Profile()

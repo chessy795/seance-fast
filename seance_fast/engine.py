@@ -61,6 +61,9 @@ NEG_LIST = [
     "without", "wont", "wouldnt", "won't", "wouldn't", "rarely", "seldom", "despite",
 ]
 NEG_SET = frozenset(NEG_LIST)
+NEG_SET_CORRECTED = NEG_SET | frozenset({"n't"})
+_SENTENCE_END_STRIP = "\"'”’)]}"
+_SENTENCE_END_CHARS = (".", "!", "?")
 _WORD_RE = re.compile(r"\w+")
 _WEIRD_RE_CASE_CHARS = ("\u0130", "\u017f", "\u212a")
 
@@ -100,6 +103,7 @@ def normalize_families(families: Sequence[str] | str | None) -> tuple[str, ...]:
 def build_header(
     families: Sequence[str] | None = None,
     include_neg3: bool = True,
+    with_coverage: bool = False,
 ) -> list[str]:
     fams = set(normalize_families(families))
     header = ["filename", "nwords"]
@@ -132,6 +136,17 @@ def build_header(
             header.extend(k + pos for k in GI_KEYS)
         if "lasswell" in fams:
             header.extend(k + pos for k in LASSWELL_KEYS)
+        if with_coverage:
+            if "galc" in fams:
+                header.append("galc_hits" + pos)
+            if fams & {"emolex", "gi", "lasswell"}:
+                header.append("listdict_hits" + pos)
+            if "anew" in fams:
+                header.append("anew_hits" + pos)
+            if "sentic" in fams:
+                header.append("sentic_hits" + pos)
+            if "huliu" in fams:
+                header.append("hu_liu_hits" + pos)
     return header
 
 
@@ -172,6 +187,43 @@ def _tokenize_legacy(raw_text: str) -> tuple[str, int, list[str], list[str]]:
     return text, nwords, text_2, neg_3_text
 
 
+def _tokenize_corrected(raw_text: str) -> tuple[str, int, list[str], list[str]]:
+    text = raw_text.replace("‘", "'").replace("’", "'")
+    nwords = len(text.split())
+
+    text_2: list[str] = []
+    neg_3_text: list[str] = []
+    punc = PUNCTUATION
+    neg_set = NEG_SET_CORRECTED
+
+    for para in raw_text.lower().split("\n\n"):
+        cooldown = 0
+        for raw_tok in para.split():
+            if len(raw_tok) < 1:
+                continue
+            ends_sent = raw_tok.rstrip(_SENTENCE_END_STRIP).endswith(_SENTENCE_END_CHARS)
+            if len(raw_tok) == 1 and raw_tok in punc:
+                if ends_sent:
+                    cooldown = 0
+                continue
+            word = raw_tok
+            if word[-1] in punc:
+                word = word[:-1]
+            if word and word[0] in punc:
+                word = word[1:]
+            text_2.append(word)
+            if word in neg_set or word.endswith("n't"):
+                cooldown = 4
+            if cooldown > 0:
+                cooldown -= 1
+            else:
+                neg_3_text.append(word)
+            if ends_sent:
+                cooldown = 0
+
+    return text, nwords, text_2, neg_3_text
+
+
 class SeanceEngine:
     def __init__(
         self,
@@ -179,16 +231,23 @@ class SeanceEngine:
         mode: str = "legacy",
         families: Sequence[str] | str | None = None,
         include_neg3: bool = True,
+        with_coverage: bool = False,
     ) -> None:
-        if mode != "legacy":
+        if mode not in ("legacy", "corrected"):
             raise ValueError(f"Unsupported mode: {mode}")
         self.lex = lexicons
         self.mode = mode
         self.families = normalize_families(families)
         self._family_set = frozenset(self.families)
         self.include_neg3 = include_neg3
-        self._all_families_default = (self._family_set == frozenset(DEFAULT_FAMILIES)) and include_neg3
-        self.header = build_header(self.families, include_neg3=include_neg3)
+        self.with_coverage = with_coverage
+        self._all_families_default = (
+            (self._family_set == frozenset(DEFAULT_FAMILIES))
+            and include_neg3
+            and not with_coverage
+            and mode == "legacy"
+        )
+        self.header = build_header(self.families, include_neg3=include_neg3, with_coverage=with_coverage)
         self._vader = (
             SentimentIntensityAnalyzer(self.lex.vader_lexicon_path, self.lex.vader_emoji_path)
             if "vader" in self._family_set
@@ -243,6 +302,10 @@ class SeanceEngine:
                 counts[cat_idx] += len(pat.findall(text))
         return [c / nwords for c in counts]
 
+    def _galc_counts_with_hits(self, text: str, nwords: int) -> tuple[list[float], int]:
+        vals = self._galc_counts_all(text, nwords)
+        return vals, int(round(sum(vals) * nwords)) if nwords > 0 else 0
+
     def _listdict_counts_all(self, in_text: list[str]) -> list[float]:
         nwords = len(in_text)
         n_cats = len(ALL_LISTDICT_KEYS)
@@ -257,10 +320,26 @@ class SeanceEngine:
                     counts[k] += freq
         return [c / nwords for c in counts]
 
-    def _anew_single_pass(self, in_text: list[str]) -> list[float]:
+    def _listdict_counts_with_hits(self, in_text: list[str]) -> tuple[list[float], int]:
+        nwords = len(in_text)
+        n_cats = len(ALL_LISTDICT_KEYS)
+        if nwords == 0:
+            return [0] * n_cats, 0
+        counts = [0] * n_cats
+        hits = 0
+        idx = self.lex.listdict_index
+        for word, freq in Counter(in_text).items():
+            cats = idx.get(word)
+            if cats is not None:
+                hits += freq
+                for k in cats:
+                    counts[k] += freq
+        return [c / nwords for c in counts], hits
+
+    def _anew_single_pass_with_hits(self, in_text: list[str]) -> tuple[list[float], int]:
         nwords = len(in_text)
         if nwords == 0:
-            return [0, 0, 0, 0, 0, 0]
+            return [0, 0, 0, 0, 0, 0], 0
         anew = self.lex.anew_effective
         hits = 0
         s0 = 0
@@ -274,12 +353,15 @@ class SeanceEngine:
                 s1 += vals[1]
                 s2 += vals[2]
         if hits == 0:
-            return [0, 0.0, 0, 0.0, 0, 0.0]
+            return [0, 0.0, 0, 0.0, 0, 0.0], 0
         return [
             s0 / hits, s0 / nwords,
             s1 / hits, s1 / nwords,
             s2 / hits, s2 / nwords,
-        ]
+        ], hits
+
+    def _anew_single_pass(self, in_text: list[str]) -> list[float]:
+        return self._anew_single_pass_with_hits(in_text)[0]
 
     def _sentic_single_pass(self, in_text: list[str]) -> list[float]:
         """Reproduce Ngram_DataDict_counter across all 5 SenticNet dimensions in one pass."""
@@ -440,6 +522,136 @@ class SeanceEngine:
             c4 / denominator,
         ]
 
+    def _sentic_legacy_with_hits(self, in_text: list[str]) -> tuple[list[float], int]:
+        n = len(in_text)
+        if n == 0:
+            return [0, 0, 0, 0, 0], 0
+        sentic = self.lex.sentic_table
+        multi_starts = self.lex.sentic_multi_starts
+        lemma_dict = self.lex.lemma_dict
+        c0 = c1 = c2 = c3 = c4 = 0
+        position = 0
+        denominator = 0
+        while position < n:
+            rem = n - position
+            word = in_text[position]
+            sv = sentic.get(word)
+            if sv is None:
+                lem = lemma_dict.get(word)
+                if lem is not None:
+                    sv = sentic.get(lem)
+            if rem > 4:
+                if word in multi_starts:
+                    fv = sentic.get(" ".join(in_text[position:position + 4]))
+                    if fv is not None:
+                        c0 += fv[0]; c1 += fv[1]; c2 += fv[2]; c3 += fv[3]; c4 += fv[4]
+                        denominator += 1; position += 4; continue
+                    qv = sentic.get(" ".join(in_text[position:position + 3]))
+                    if qv is not None:
+                        c0 += qv[0]; c1 += qv[1]; c2 += qv[2]; c3 += qv[3]; c4 += qv[4]
+                        denominator += 1; position += 4; continue
+                    tv = sentic.get(" ".join(in_text[position:position + 2]))
+                    if tv is not None:
+                        c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
+                        denominator += 1; position += 3; continue
+                bv = sentic.get(word)
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
+                    denominator += 1; position += 2; continue
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                    denominator += 1
+                position += 1
+                continue
+            if rem < 2:
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                    denominator += 1
+                position += 1
+            bigram = " ".join(in_text[position:position + 1])
+            bv = sentic.get(bigram)
+            if n - position < 3:
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
+                    denominator += 1; position += 2; continue
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                    denominator += 1
+                position += 1
+            trigram = " ".join(in_text[position:position + 2])
+            tv = sentic.get(trigram)
+            if n - position < 4:
+                if tv is not None:
+                    c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
+                    denominator += 1; position += 3; continue
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
+                    denominator += 1; position += 2; continue
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                    denominator += 1
+                position += 1
+            quadgram = " ".join(in_text[position:position + 3])
+            qv = sentic.get(quadgram)
+            if n - position < 5:
+                if qv is not None:
+                    c0 += qv[0]; c1 += qv[1]; c2 += qv[2]; c3 += qv[3]; c4 += qv[4]
+                    denominator += 1; position += 4; continue
+                if tv is not None:
+                    c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
+                    denominator += 1; position += 3; continue
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
+                    denominator += 1; position += 2; continue
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                    denominator += 1
+                position += 1
+        if denominator == 0:
+            return [0, 0, 0, 0, 0], 0
+        return [c0 / denominator, c1 / denominator, c2 / denominator, c3 / denominator, c4 / denominator], denominator
+
+    def _sentic_corrected(self, in_text: list[str]) -> tuple[list[float], int]:
+        """Corrected SenticNet matcher: exact 5/4/3/2/1-gram spans, no stale word, no cascade."""
+        n = len(in_text)
+        if n == 0:
+            return [0, 0, 0, 0, 0], 0
+        sentic = self.lex.sentic_table
+        multi_starts = self.lex.sentic_multi_starts
+        lemma_dict = self.lex.lemma_dict
+        c0 = c1 = c2 = c3 = c4 = 0.0
+        position = 0
+        hits = 0
+        while position < n:
+            rem = n - position
+            word = in_text[position]
+            if word in multi_starts:
+                matched = False
+                for span in (5, 4, 3, 2):
+                    if rem >= span:
+                        gram = " ".join(in_text[position:position + span])
+                        gv = sentic.get(gram)
+                        if gv is not None:
+                            c0 += gv[0]; c1 += gv[1]; c2 += gv[2]; c3 += gv[3]; c4 += gv[4]
+                            hits += 1
+                            position += span
+                            matched = True
+                            break
+                if matched:
+                    continue
+            sv = sentic.get(word)
+            if sv is None:
+                lem = lemma_dict.get(word)
+                if lem is not None:
+                    sv = sentic.get(lem)
+            if sv is not None:
+                c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                hits += 1
+            position += 1
+        if hits == 0:
+            return [0, 0, 0, 0, 0], 0
+        return [c0 / hits, c1 / hits, c2 / hits, c3 / hits, c4 / hits], hits
+
     def _run_vader(self, raw_text: str) -> list[float | str]:
         try:
             vs = self._vader.polarity_scores(raw_text)
@@ -468,8 +680,35 @@ class SeanceEngine:
             proportion(pos_count, neg_count),
         ]
 
+    def _run_lu_hui_with_hits(self, in_text: list[str], nwords: int) -> tuple[list[float], int]:
+        pos_count = 0
+        neg_count = 0
+        both_count = 0
+        pos_words = self.lex.lu_hui_positive
+        neg_words = self.lex.lu_hui_negative
+        for word in in_text:
+            if word in pos_words:
+                pos_count += 1
+                both_count += 1
+            if word in neg_words:
+                neg_count += 1
+                both_count += 1
+        return [
+            safe_divide(pos_count, both_count),
+            safe_divide(neg_count, both_count),
+            safe_divide(pos_count, nwords),
+            safe_divide(neg_count, nwords),
+            proportion(pos_count, neg_count),
+        ], both_count
+
+    def _run_lu_hui(self, in_text: list[str], nwords: int) -> list[float]:
+        return self._run_lu_hui_with_hits(in_text, nwords)[0]
+
     def score_text(self, raw_text: str) -> tuple[int, list[float | str]]:
-        text, nwords, text_2, neg_3_text = _tokenize_legacy(raw_text)
+        if self.mode == "corrected":
+            text, nwords, text_2, neg_3_text = _tokenize_corrected(raw_text)
+        else:
+            text, nwords, text_2, neg_3_text = _tokenize_legacy(raw_text)
         values: list[float | str] = []
 
         if self._all_families_default:
@@ -499,44 +738,73 @@ class SeanceEngine:
 
         fams = self._family_set
         need_ld = bool(fams & {"emolex", "gi", "lasswell"})
+        is_corr = self.mode == "corrected"
 
-        # All Words
-        ld_all = self._listdict_counts_all(text_2) if need_ld else []
-        if "galc" in fams:
-            values.extend(self._galc_counts_all(text, nwords))
-        if "emolex" in fams:
-            values.extend(ld_all[NRC_SLICE])
-        if "anew" in fams:
-            values.extend(self._anew_single_pass(text_2))
-        if "sentic" in fams:
-            values.extend(self._sentic_single_pass(text_2))
-        if "vader" in fams:
-            values.extend(self._run_vader(raw_text))
-        if "huliu" in fams:
-            values.extend(self._run_lu_hui(text_2, nwords))
-        if "gi" in fams:
-            values.extend(ld_all[GI_SLICE])
-        if "lasswell" in fams:
-            values.extend(ld_all[LASSWELL_SLICE])
+        def _append_variant(
+            galc_text: str,
+            galc_nwords: int,
+            tokens: list[str],
+            huliu_denom: int,
+            include_vader: bool,
+        ) -> None:
+            ld_hits = 0
+            galc_hits = 0
+            anew_hits = 0
+            sentic_hits = 0
+            huliu_hits = 0
 
-        if self.include_neg3:
-            ld_neg = self._listdict_counts_all(neg_3_text) if need_ld else []
+            if need_ld:
+                ld_vals, ld_hits = self._listdict_counts_with_hits(tokens)
+            else:
+                ld_vals = []
+
             if "galc" in fams:
-                neg_3_joined = " ".join(neg_3_text)
-                neg_3_galc_nwords = len(neg_3_joined.split())
-                values.extend(self._galc_counts_all(neg_3_joined, neg_3_galc_nwords))
+                g_vals, galc_hits = self._galc_counts_with_hits(galc_text, galc_nwords)
+                values.extend(g_vals)
             if "emolex" in fams:
-                values.extend(ld_neg[NRC_SLICE])
+                values.extend(ld_vals[NRC_SLICE])
             if "anew" in fams:
-                values.extend(self._anew_single_pass(neg_3_text))
+                a_vals, anew_hits = self._anew_single_pass_with_hits(tokens)
+                values.extend(a_vals)
             if "sentic" in fams:
-                values.extend(self._sentic_single_pass(neg_3_text))
+                if is_corr:
+                    s_vals, sentic_hits = self._sentic_corrected(tokens)
+                else:
+                    s_vals, sentic_hits = self._sentic_legacy_with_hits(tokens)
+                values.extend(s_vals)
+            if include_vader and "vader" in fams:
+                values.extend(self._run_vader(raw_text))
             if "huliu" in fams:
-                values.extend(self._run_lu_hui(neg_3_text, nwords))
+                h_vals, huliu_hits = self._run_lu_hui_with_hits(tokens, huliu_denom)
+                values.extend(h_vals)
             if "gi" in fams:
-                values.extend(ld_neg[GI_SLICE])
+                values.extend(ld_vals[GI_SLICE])
             if "lasswell" in fams:
-                values.extend(ld_neg[LASSWELL_SLICE])
+                values.extend(ld_vals[LASSWELL_SLICE])
+
+            if self.with_coverage:
+                if "galc" in fams:
+                    values.append(galc_hits)
+                if need_ld:
+                    values.append(ld_hits)
+                if "anew" in fams:
+                    values.append(anew_hits)
+                if "sentic" in fams:
+                    values.append(sentic_hits)
+                if "huliu" in fams:
+                    values.append(huliu_hits)
+
+        _append_variant(text, nwords, text_2, len(text_2) if is_corr else nwords, include_vader=True)
+        if self.include_neg3:
+            neg_3_joined = " ".join(neg_3_text)
+            neg_3_galc_nwords = len(neg_3_joined.split())
+            _append_variant(
+                neg_3_joined,
+                neg_3_galc_nwords,
+                neg_3_text,
+                len(neg_3_text) if is_corr else nwords,
+                include_vader=False,
+            )
 
         return nwords, values
 
@@ -549,10 +817,13 @@ def _worker_init(
     mode: str,
     families: tuple[str, ...] | None,
     include_neg3: bool,
+    with_coverage: bool,
 ) -> None:
     global _WORKER_ENGINE
     lex = load_lexicons(data_dir)
-    _WORKER_ENGINE = SeanceEngine(lex, mode=mode, families=families, include_neg3=include_neg3)
+    _WORKER_ENGINE = SeanceEngine(
+        lex, mode=mode, families=families, include_neg3=include_neg3, with_coverage=with_coverage
+    )
 
 
 def _worker_score_file_batch(paths: list[str]) -> list[tuple[str, int, list[float | str]]]:
@@ -594,8 +865,10 @@ def process_corpus(
     round_digits: int | None = None,
     families: Sequence[str] | str | None = None,
     include_neg3: bool = True,
+    with_coverage: bool = False,
     text_col: str | None = None,
     id_col: str | None = None,
+    diff_report: str | os.PathLike[str] | None = None,
 ) -> tuple[int, float]:
     n_workers = min(max(1, workers), MAX_WORKERS)
     out_fmt = infer_output_format(outfile, fmt)
@@ -604,7 +877,9 @@ def process_corpus(
     is_dir = in_p.is_dir()
 
     lex = load_lexicons(data_dir)
-    engine = SeanceEngine(lex, mode=mode, families=norm_fams, include_neg3=include_neg3)
+    engine = SeanceEngine(
+        lex, mode=mode, families=norm_fams, include_neg3=include_neg3, with_coverage=with_coverage
+    )
 
     if is_dir:
         file_paths = iter_input_paths(in_p)
@@ -637,7 +912,7 @@ def process_corpus(
             with ProcessPoolExecutor(
                 max_workers=n_workers,
                 initializer=_worker_init,
-                initargs=(d_arg, mode, norm_fams, include_neg3),
+                initargs=(d_arg, mode, norm_fams, include_neg3, with_coverage),
             ) as pool:
                 if is_dir:
                     batches = _chunked(file_paths, chunk_size)
@@ -651,15 +926,121 @@ def process_corpus(
                         for row in res_batch:
                             yield row
 
+    rfc_csv = mode == "corrected"
     if out_fmt == "parquet":
         write_parquet_rows(outfile, engine.header, _iter_rows(), use_float32=use_float32)
     elif out_fmt == "csv.gz":
-        write_csv_rows(outfile, engine.header, _iter_rows(), gzip_out=True, round_digits=round_digits)
+        write_csv_rows(
+            outfile, engine.header, _iter_rows(), gzip_out=True, rfc_csv=rfc_csv, round_digits=round_digits
+        )
     else:
-        write_csv_rows(outfile, engine.header, _iter_rows(), gzip_out=False, round_digits=round_digits)
+        write_csv_rows(
+            outfile, engine.header, _iter_rows(), gzip_out=False, rfc_csv=rfc_csv, round_digits=round_digits
+        )
 
     dt = time.perf_counter() - t0
+
+    if diff_report is not None:
+        generate_diff_report(
+            input_path,
+            diff_report,
+            lexicons=lex,
+            families=norm_fams,
+            include_neg3=include_neg3,
+            text_col=text_col,
+            id_col=id_col,
+        )
+
     return n_docs, dt
+
+
+def generate_diff_report(
+    input_path: str | os.PathLike[str],
+    report_path: str | os.PathLike[str],
+    *,
+    lexicons: LexiconBundle | None = None,
+    data_dir: str | os.PathLike[str] | None = None,
+    families: Sequence[str] | str | None = None,
+    include_neg3: bool = True,
+    text_col: str | None = None,
+    id_col: str | None = None,
+) -> str:
+    """Compare legacy vs corrected scoring across a corpus and write a summary report."""
+    lex = lexicons if lexicons is not None else load_lexicons(data_dir)
+    norm_fams = normalize_families(families)
+    eng_leg = SeanceEngine(lex, mode="legacy", families=norm_fams, include_neg3=include_neg3)
+    eng_cor = SeanceEngine(lex, mode="corrected", families=norm_fams, include_neg3=include_neg3)
+
+    in_p = Path(input_path)
+    if in_p.is_dir():
+        docs_iter = (
+            (os.path.basename(p), open(p, "r", encoding="utf-8", errors="ignore").read())
+            for p in iter_input_paths(in_p)
+        )
+    else:
+        docs_iter = iter(load_table_docs(in_p, text_col=text_col, id_col=id_col))
+
+    feature_names = eng_leg.header[2:]
+    n_feat = len(feature_names)
+    changed = [0] * n_feat
+    sum_abs = [0.0] * n_feat
+    max_abs = [0.0] * n_feat
+    sum_leg = [0.0] * n_feat
+    sum_cor = [0.0] * n_feat
+    n_docs = 0
+
+    for _, raw_text in docs_iter:
+        n_docs += 1
+        _, v_leg = eng_leg.score_text(raw_text)
+        _, v_cor = eng_cor.score_text(raw_text)
+        for j in range(n_feat):
+            a = v_leg[j]
+            b = v_cor[j]
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+                diff = abs(float(b) - float(a))
+                sum_leg[j] += float(a)
+                sum_cor[j] += float(b)
+                if diff > 0.0:
+                    changed[j] += 1
+                    sum_abs[j] += diff
+                    if diff > max_abs[j]:
+                        max_abs[j] = diff
+
+    cols_with_diff = sum(1 for c in changed if c > 0)
+    overall_mean = (sum(sum_abs) / (n_docs * n_feat)) if (n_docs > 0 and n_feat > 0) else 0.0
+    overall_max = max(max_abs) if max_abs else 0.0
+
+    rows = []
+    for j, name in enumerate(feature_names):
+        if n_docs > 0 and changed[j] > 0:
+            rows.append((
+                sum_abs[j] / n_docs,
+                max_abs[j],
+                100.0 * changed[j] / n_docs,
+                sum_leg[j] / n_docs,
+                sum_cor[j] / n_docs,
+                name,
+            ))
+    rows.sort(reverse=True)
+
+    lines = [
+        "SEANCE Legacy vs Corrected Diff Report",
+        f"input={os.fspath(input_path)}",
+        f"docs={n_docs}",
+        f"shared_numeric_columns={n_feat}",
+        f"columns_with_any_diff={cols_with_diff}",
+        f"overall_mean_abs_diff={overall_mean:.6f}",
+        f"overall_max_abs_diff={overall_max:.6f}",
+        "",
+        "Top 20 Most Affected Columns (sorted by mean_abs_diff):",
+        "column | pct_docs_changed | mean_abs_diff | max_abs_diff | mean_legacy | mean_corrected",
+    ]
+    for mad, mxd, pct, ml, mc, name in rows[:20]:
+        lines.append(f"{name} | {pct:.1f}% | {mad:.6f} | {mxd:.6f} | {ml:.6f} | {mc:.6f}")
+
+    report_text = "\n".join(lines) + "\n"
+    Path(report_path).write_text(report_text, encoding="utf-8")
+    return report_text
 
 
 def process_directory(
