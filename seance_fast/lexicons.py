@@ -108,8 +108,8 @@ class LexiconBundle:
     sensitivity: dict[str, str]
     aptitude: dict[str, str]
     polarity: dict[str, str]
-    lu_hui_positive: list[str]
-    lu_hui_negative: list[str]
+    lu_hui_positive: frozenset[str]
+    lu_hui_negative: frozenset[str]
     vader_lexicon_path: Path
     vader_emoji_path: Path
 
@@ -145,8 +145,8 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
     anew_lines = (d / "affective_norms.txt").read_text(encoding="utf-8").splitlines(keepends=True)
     sentic_lines = (d / "senticnet_data.txt").read_text(encoding="utf-8").splitlines(keepends=True)
 
-    lu_hui_positive = (d / "positive_words.txt").read_text(encoding="utf-8").split("\n")
-    lu_hui_negative = (d / "negative_words.txt").read_text(encoding="utf-8").split("\n")
+    lu_hui_positive = frozenset((d / "positive_words.txt").read_text(encoding="utf-8").split("\n"))
+    lu_hui_negative = frozenset((d / "negative_words.txt").read_text(encoding="utf-8").split("\n"))
 
     return LexiconBundle(
         data_dir=d,
