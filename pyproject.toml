@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seance-fast"
+version = "0.1.0"
+description = "Fast, faithful modern Python reimplementation of SEANCE 1.2.0"
+readme = "README.md"
+license = { text = "CC-BY-NC-SA-4.0" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+seance-fast = "seance_fast.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
