@@ -37,6 +37,21 @@ def test_listdict_inverted_index_no_double_count_with_lemma() -> None:
     assert vals[idx_pos] == 1.0
 
 
+def test_sentic_single_pass_matches_legacy_state_machine() -> None:
+    lex = load_lexicons()
+    assert lex.pleasantness.keys() == lex.polarity.keys()
+    eng = SeanceEngine(lex, mode="legacy")
+    # "a lot of fun" is a 4-token concept; in legacy mode "fivegram" slices 4 tokens and matches it.
+    _, vals = eng.score_text("a lot of fun happy")
+    idx_p = eng.header.index("pleasantness") - 2
+    idx_pol = eng.header.index("polarity") - 2
+    # "a lot of fun" -> pleasantness=0.814, polarity=0.557; then "happy" falls through rem<2..rem<5 (4x)
+    expected_p = (0.814 + 4 * float(lex.pleasantness["happy"])) / 5
+    expected_pol = (0.557 + 4 * float(lex.polarity["happy"])) / 5
+    assert vals[idx_p] == expected_p
+    assert vals[idx_pol] == expected_pol
+
+
 def test_legacy_matches_original_n200_bytes(tmp_path: Path) -> None:
     out_csv = tmp_path / "fast_n200.csv"
     n, _ = process_directory(CORPUS_N200, out_csv, mode="legacy")

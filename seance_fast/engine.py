@@ -161,156 +161,129 @@ class SeanceEngine:
             return safe_divide(sum_counter, counter)
         return safe_divide(sum_counter, nwords)
 
-    def _ngram_datadict_count(self, in_text: list[str], data_dict: dict[str, str]) -> float:
-        counter = 0
-        position = 0
-        denominator = 0
+    def _sentic_single_pass(self, in_text: list[str]) -> list[float]:
+        """Reproduce Ngram_DataDict_counter across all 5 SenticNet dimensions in one pass."""
+        n = len(in_text)
+        if n == 0:
+            return [0, 0, 0, 0, 0]
+        sentic = self.lex.sentic_table
         lemma_dict = self.lex.lemma_dict
 
-        def single_count(word: str) -> int:
-            if word in data_dict:
-                return 1
-            if word in lemma_dict and lemma_dict[word] in data_dict:
-                return 2
-            return 0
-
-        def ngram_count(gram: str, n: int) -> int:
-            return n if gram in data_dict else 0
+        c0 = 0
+        c1 = 0
+        c2 = 0
+        c3 = 0
+        c4 = 0
+        position = 0
+        denominator = 0
 
         for _ in in_text:
-            if position > len(in_text) - 1:
-                continue
+            if position > n - 1:
+                break
             word = in_text[position]
-            if len(in_text[position:]) < 2:
-                sc = single_count(word)
-                if sc == 1:
-                    counter += float(data_dict[word])
+            sv = sentic.get(word)
+            if sv is None:
+                lem = lemma_dict.get(word)
+                if lem is not None:
+                    sv = sentic.get(lem)
+
+            if n - position < 2:
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
                     denominator += 1
-                    position += 1
-                elif sc == 2:
-                    counter += float(data_dict[lemma_dict[word]])
-                    denominator += 1
-                    position += 1
-                else:
-                    position += 1
+                position += 1
 
             bigram = " ".join(in_text[position:position + 1])
-            if len(in_text[position:]) < 3:
-                yes = ngram_count(bigram, 2)
-                if yes > 0:
-                    counter += float(data_dict[bigram])
+            bv = sentic.get(bigram)
+            if n - position < 3:
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
                     denominator += 1
-                    position += yes
+                    position += 2
                     continue
-                sc = single_count(word)
-                if sc == 1:
-                    counter += float(data_dict[word])
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
                     denominator += 1
-                    position += 1
-                elif sc == 2:
-                    counter += float(data_dict[lemma_dict[word]])
-                    denominator += 1
-                    position += 1
-                else:
-                    position += 1
+                position += 1
 
             trigram = " ".join(in_text[position:position + 2])
-            if len(in_text[position:]) < 4:
-                yes = ngram_count(trigram, 3)
-                if yes > 0:
-                    counter += float(data_dict[trigram])
+            tv = sentic.get(trigram)
+            if n - position < 4:
+                if tv is not None:
+                    c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
                     denominator += 1
-                    position += yes
+                    position += 3
                     continue
-                yes = ngram_count(bigram, 2)
-                if yes > 0:
-                    counter += float(data_dict[bigram])
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
                     denominator += 1
-                    position += yes
+                    position += 2
                     continue
-                sc = single_count(word)
-                if sc == 1:
-                    counter += float(data_dict[word])
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
                     denominator += 1
-                    position += 1
-                elif sc == 2:
-                    counter += float(data_dict[lemma_dict[word]])
-                    denominator += 1
-                    position += 1
-                else:
-                    position += 1
+                position += 1
 
             quadgram = " ".join(in_text[position:position + 3])
-            if len(in_text[position:]) < 5:
-                yes = ngram_count(quadgram, 4)
-                if yes > 0:
-                    counter += float(data_dict[quadgram])
+            qv = sentic.get(quadgram)
+            if n - position < 5:
+                if qv is not None:
+                    c0 += qv[0]; c1 += qv[1]; c2 += qv[2]; c3 += qv[3]; c4 += qv[4]
                     denominator += 1
-                    position += yes
+                    position += 4
                     continue
-                yes = ngram_count(trigram, 3)
-                if yes > 0:
-                    counter += float(data_dict[trigram])
+                if tv is not None:
+                    c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
                     denominator += 1
-                    position += yes
+                    position += 3
                     continue
-                yes = ngram_count(bigram, 2)
-                if yes > 0:
-                    counter += float(data_dict[bigram])
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
                     denominator += 1
-                    position += yes
+                    position += 2
                     continue
-                sc = single_count(word)
-                if sc == 1:
-                    counter += float(data_dict[word])
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
                     denominator += 1
-                    position += 1
-                elif sc == 2:
-                    counter += float(data_dict[lemma_dict[word]])
-                    denominator += 1
-                    position += 1
-                else:
-                    position += 1
+                position += 1
 
             fivegram = " ".join(in_text[position:position + 4])
-            if len(in_text[position:]) > 4:
-                yes = ngram_count(fivegram, 4)
-                if yes > 0:
-                    counter += float(data_dict[fivegram])
+            if n - position > 4:
+                fv = sentic.get(fivegram)
+                if fv is not None:
+                    c0 += fv[0]; c1 += fv[1]; c2 += fv[2]; c3 += fv[3]; c4 += fv[4]
                     denominator += 1
-                    position += yes
+                    position += 4
                     continue
-                yes = ngram_count(quadgram, 4)
-                if yes > 0:
-                    counter += float(data_dict[quadgram])
+                if qv is not None:
+                    c0 += qv[0]; c1 += qv[1]; c2 += qv[2]; c3 += qv[3]; c4 += qv[4]
                     denominator += 1
-                    position += yes
+                    position += 4
                     continue
-                yes = ngram_count(trigram, 3)
-                if yes > 0:
-                    counter += float(data_dict[trigram])
+                if tv is not None:
+                    c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
                     denominator += 1
-                    position += yes
+                    position += 3
                     continue
-                yes = ngram_count(bigram, 2)
-                if yes > 0:
-                    counter += float(data_dict[bigram])
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
                     denominator += 1
-                    position += yes
+                    position += 2
                     continue
-                sc = single_count(word)
-                if sc == 1:
-                    counter += float(data_dict[word])
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
                     denominator += 1
-                    position += 1
-                elif sc == 2:
-                    counter += float(data_dict[lemma_dict[word]])
-                    denominator += 1
-                    position += 1
-                else:
-                    position += 1
+                position += 1
 
-        return safe_divide(counter, denominator)
+        if denominator == 0:
+            return [0, 0, 0, 0, 0]
+        return [
+            c0 / denominator,
+            c1 / denominator,
+            c2 / denominator,
+            c3 / denominator,
+            c4 / denominator,
+        ]
 
     def _run_vader(self, raw_text: str) -> list[float | str]:
         try:
@@ -355,11 +328,7 @@ class SeanceEngine:
         for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
             values.append(self._datadict_count(text_2, dd, 0))
             values.append(self._datadict_count(text_2, dd, 1))
-        for dd in (
-            self.lex.pleasantness, self.lex.attention, self.lex.sensitivity,
-            self.lex.aptitude, self.lex.polarity,
-        ):
-            values.append(self._ngram_datadict_count(text_2, dd))
+        values.extend(self._sentic_single_pass(text_2))
         values.extend(self._run_vader(raw_text))
         values.extend(self._run_lu_hui(text_2, nwords))
         values.extend(ld_all[GI_SLICE])
@@ -374,11 +343,7 @@ class SeanceEngine:
         for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
             values.append(self._datadict_count(neg_3_text, dd, 0))
             values.append(self._datadict_count(neg_3_text, dd, 1))
-        for dd in (
-            self.lex.pleasantness, self.lex.attention, self.lex.sensitivity,
-            self.lex.aptitude, self.lex.polarity,
-        ):
-            values.append(self._ngram_datadict_count(neg_3_text, dd))
+        values.extend(self._sentic_single_pass(neg_3_text))
         values.extend(self._run_lu_hui(neg_3_text, nwords))
         values.extend(ld_neg[GI_SLICE])
         values.extend(ld_neg[LASSWELL_SLICE])

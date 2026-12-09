@@ -114,6 +114,7 @@ class LexiconBundle:
     sensitivity: dict[str, str]
     aptitude: dict[str, str]
     polarity: dict[str, str]
+    sentic_table: dict[str, tuple[float, float, float, float, float]]
     lu_hui_positive: frozenset[str]
     lu_hui_negative: frozenset[str]
     vader_lexicon_path: Path
@@ -151,6 +152,22 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
     anew_lines = (d / "affective_norms.txt").read_text(encoding="utf-8").splitlines(keepends=True)
     sentic_lines = (d / "senticnet_data.txt").read_text(encoding="utf-8").splitlines(keepends=True)
 
+    pleasantness = _dict_builder(sentic_lines, 1)
+    attention = _dict_builder(sentic_lines, 2)
+    sensitivity = _dict_builder(sentic_lines, 3)
+    aptitude = _dict_builder(sentic_lines, 4)
+    polarity = _dict_builder(sentic_lines, 5)
+    sentic_table = {
+        k: (
+            float(pleasantness[k]),
+            float(attention[k]),
+            float(sensitivity[k]),
+            float(aptitude[k]),
+            float(polarity[k]),
+        )
+        for k in pleasantness
+    }
+
     lu_hui_positive = frozenset((d / "positive_words.txt").read_text(encoding="utf-8").split("\n"))
     lu_hui_negative = frozenset((d / "negative_words.txt").read_text(encoding="utf-8").split("\n"))
 
@@ -183,11 +200,12 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
         valence=_dict_builder(anew_lines, 1),
         arousal=_dict_builder(anew_lines, 2),
         dominance=_dict_builder(anew_lines, 3),
-        pleasantness=_dict_builder(sentic_lines, 1),
-        attention=_dict_builder(sentic_lines, 2),
-        sensitivity=_dict_builder(sentic_lines, 3),
-        aptitude=_dict_builder(sentic_lines, 4),
-        polarity=_dict_builder(sentic_lines, 5),
+        pleasantness=pleasantness,
+        attention=attention,
+        sensitivity=sensitivity,
+        aptitude=aptitude,
+        polarity=polarity,
+        sentic_table=sentic_table,
         lu_hui_positive=lu_hui_positive,
         lu_hui_negative=lu_hui_negative,
         vader_lexicon_path=d / "vader_lexicon.txt",
