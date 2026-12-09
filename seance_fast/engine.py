@@ -1,12 +1,21 @@
-"""Core SEANCE 1.2.0 lexicon scoring engine (legacy baseline, step 0)."""
+"""Core SEANCE 1.2.0 lexicon scoring engine."""
 from __future__ import annotations
 
-import glob
 import os
 import re
+import time
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Sequence
 
+from .io_utils import (
+    infer_output_format,
+    iter_input_paths,
+    load_table_docs,
+    write_csv_rows,
+    write_parquet_rows,
+)
 from .lexicons import (
     ALL_LISTDICT_KEYS,
     GALC_KEYS,
@@ -20,6 +29,24 @@ from .lexicons import (
     load_lexicons,
 )
 from .vader_legacy import SentimentIntensityAnalyzer
+
+MAX_WORKERS = 6
+DEFAULT_FAMILIES = ("galc", "emolex", "anew", "sentic", "vader", "huliu", "gi", "lasswell")
+_FAMILY_ALIASES = {
+    "galc": "galc",
+    "emolex": "emolex",
+    "nrc": "emolex",
+    "anew": "anew",
+    "sentic": "sentic",
+    "senticnet": "sentic",
+    "vader": "vader",
+    "huliu": "huliu",
+    "hu-liu": "huliu",
+    "hu_liu": "huliu",
+    "lu_hui": "huliu",
+    "gi": "gi",
+    "lasswell": "lasswell",
+}
 
 PUNCTUATION = frozenset((".", "!", "?", ",", ":", ";", "'", '"'))
 
@@ -52,30 +79,64 @@ def proportion(numerator: float, denominator: float) -> float:
     return numerator / denominator
 
 
-def build_legacy_header() -> list[str]:
+def normalize_families(families: Sequence[str] | str | None) -> tuple[str, ...]:
+    if families is None:
+        return DEFAULT_FAMILIES
+    if isinstance(families, str):
+        raw = [x.strip().lower() for x in families.split(",") if x.strip()]
+    else:
+        raw = [str(x).strip().lower() for x in families if str(x).strip()]
+    if not raw:
+        raise ValueError("At least one family must be selected.")
+    chosen: set[str] = set()
+    for item in raw:
+        canon = _FAMILY_ALIASES.get(item)
+        if canon is None:
+            raise ValueError(f"Unknown SEANCE family '{item}'. Valid: {DEFAULT_FAMILIES}")
+        chosen.add(canon)
+    return tuple(f for f in DEFAULT_FAMILIES if f in chosen)
+
+
+def build_header(
+    families: Sequence[str] | None = None,
+    include_neg3: bool = True,
+) -> list[str]:
+    fams = set(normalize_families(families))
     header = ["filename", "nwords"]
-    for pos in ("", "_neg_3"):
-        header.extend(k + pos for k in GALC_KEYS)
-        header.extend(k.replace("NRC", "EmoLex") + pos for k in NRC_KEYS)
-        header.extend([
-            "Valence" + pos, "Valence_nwords" + pos,
-            "Arousal" + pos, "Arousal_nwords" + pos,
-            "Dominance" + pos, "Dominance_nwords" + pos,
-        ])
-        header.extend([
-            "pleasantness" + pos, "attention" + pos, "sensitivity" + pos,
-            "aptitude" + pos, "polarity" + pos,
-        ])
-        if pos == "":
+    variants = ("", "_neg_3") if include_neg3 else ("",)
+    for pos in variants:
+        if "galc" in fams:
+            header.extend(k + pos for k in GALC_KEYS)
+        if "emolex" in fams:
+            header.extend(k.replace("NRC", "EmoLex") + pos for k in NRC_KEYS)
+        if "anew" in fams:
+            header.extend([
+                "Valence" + pos, "Valence_nwords" + pos,
+                "Arousal" + pos, "Arousal_nwords" + pos,
+                "Dominance" + pos, "Dominance_nwords" + pos,
+            ])
+        if "sentic" in fams:
+            header.extend([
+                "pleasantness" + pos, "attention" + pos, "sensitivity" + pos,
+                "aptitude" + pos, "polarity" + pos,
+            ])
+        if "vader" in fams and pos == "":
             header.extend(["vader_negative", "vader_neutral", "vader_positive", "vader_compound"])
-        header.extend([
-            "hu_liu_pos_perc" + pos, "hu_liu_neg_perc" + pos,
-            "hu_liu_pos_nwords" + pos, "hu_liu_neg_nwords" + pos,
-            "hu_liu_prop" + pos,
-        ])
-        header.extend(k + pos for k in GI_KEYS)
-        header.extend(k + pos for k in LASSWELL_KEYS)
+        if "huliu" in fams:
+            header.extend([
+                "hu_liu_pos_perc" + pos, "hu_liu_neg_perc" + pos,
+                "hu_liu_pos_nwords" + pos, "hu_liu_neg_nwords" + pos,
+                "hu_liu_prop" + pos,
+            ])
+        if "gi" in fams:
+            header.extend(k + pos for k in GI_KEYS)
+        if "lasswell" in fams:
+            header.extend(k + pos for k in LASSWELL_KEYS)
     return header
+
+
+def build_legacy_header() -> list[str]:
+    return build_header(DEFAULT_FAMILIES, include_neg3=True)
 
 
 def _tokenize_legacy(raw_text: str) -> tuple[str, int, list[str], list[str]]:
@@ -112,14 +173,26 @@ def _tokenize_legacy(raw_text: str) -> tuple[str, int, list[str], list[str]]:
 
 
 class SeanceEngine:
-    def __init__(self, lexicons: LexiconBundle, mode: str = "legacy") -> None:
+    def __init__(
+        self,
+        lexicons: LexiconBundle,
+        mode: str = "legacy",
+        families: Sequence[str] | str | None = None,
+        include_neg3: bool = True,
+    ) -> None:
         if mode != "legacy":
             raise ValueError(f"Unsupported mode: {mode}")
         self.lex = lexicons
         self.mode = mode
-        self.header = build_legacy_header()
-        self._vader = SentimentIntensityAnalyzer(
-            self.lex.vader_lexicon_path, self.lex.vader_emoji_path
+        self.families = normalize_families(families)
+        self._family_set = frozenset(self.families)
+        self.include_neg3 = include_neg3
+        self._all_families_default = (self._family_set == frozenset(DEFAULT_FAMILIES)) and include_neg3
+        self.header = build_header(self.families, include_neg3=include_neg3)
+        self._vader = (
+            SentimentIntensityAnalyzer(self.lex.vader_lexicon_path, self.lex.vader_emoji_path)
+            if "vader" in self._family_set
+            else None
         )
         self._galc_word_cache: dict[str, tuple[tuple[int, int], ...]] = {}
 
@@ -399,30 +472,194 @@ class SeanceEngine:
         text, nwords, text_2, neg_3_text = _tokenize_legacy(raw_text)
         values: list[float | str] = []
 
-        # All Words
-        ld_all = self._listdict_counts_all(text_2)
-        values.extend(self._galc_counts_all(text, nwords))
-        values.extend(ld_all[NRC_SLICE])
-        values.extend(self._anew_single_pass(text_2))
-        values.extend(self._sentic_single_pass(text_2))
-        values.extend(self._run_vader(raw_text))
-        values.extend(self._run_lu_hui(text_2, nwords))
-        values.extend(ld_all[GI_SLICE])
-        values.extend(ld_all[LASSWELL_SLICE])
+        if self._all_families_default:
+            # All Words
+            ld_all = self._listdict_counts_all(text_2)
+            values.extend(self._galc_counts_all(text, nwords))
+            values.extend(ld_all[NRC_SLICE])
+            values.extend(self._anew_single_pass(text_2))
+            values.extend(self._sentic_single_pass(text_2))
+            values.extend(self._run_vader(raw_text))
+            values.extend(self._run_lu_hui(text_2, nwords))
+            values.extend(ld_all[GI_SLICE])
+            values.extend(ld_all[LASSWELL_SLICE])
 
-        # Negation Controlled (neg_3)
-        neg_3_joined = " ".join(neg_3_text)
-        neg_3_galc_nwords = len(neg_3_joined.split())
-        ld_neg = self._listdict_counts_all(neg_3_text)
-        values.extend(self._galc_counts_all(neg_3_joined, neg_3_galc_nwords))
-        values.extend(ld_neg[NRC_SLICE])
-        values.extend(self._anew_single_pass(neg_3_text))
-        values.extend(self._sentic_single_pass(neg_3_text))
-        values.extend(self._run_lu_hui(neg_3_text, nwords))
-        values.extend(ld_neg[GI_SLICE])
-        values.extend(ld_neg[LASSWELL_SLICE])
+            # Negation Controlled (neg_3)
+            neg_3_joined = " ".join(neg_3_text)
+            neg_3_galc_nwords = len(neg_3_joined.split())
+            ld_neg = self._listdict_counts_all(neg_3_text)
+            values.extend(self._galc_counts_all(neg_3_joined, neg_3_galc_nwords))
+            values.extend(ld_neg[NRC_SLICE])
+            values.extend(self._anew_single_pass(neg_3_text))
+            values.extend(self._sentic_single_pass(neg_3_text))
+            values.extend(self._run_lu_hui(neg_3_text, nwords))
+            values.extend(ld_neg[GI_SLICE])
+            values.extend(ld_neg[LASSWELL_SLICE])
+            return nwords, values
+
+        fams = self._family_set
+        need_ld = bool(fams & {"emolex", "gi", "lasswell"})
+
+        # All Words
+        ld_all = self._listdict_counts_all(text_2) if need_ld else []
+        if "galc" in fams:
+            values.extend(self._galc_counts_all(text, nwords))
+        if "emolex" in fams:
+            values.extend(ld_all[NRC_SLICE])
+        if "anew" in fams:
+            values.extend(self._anew_single_pass(text_2))
+        if "sentic" in fams:
+            values.extend(self._sentic_single_pass(text_2))
+        if "vader" in fams:
+            values.extend(self._run_vader(raw_text))
+        if "huliu" in fams:
+            values.extend(self._run_lu_hui(text_2, nwords))
+        if "gi" in fams:
+            values.extend(ld_all[GI_SLICE])
+        if "lasswell" in fams:
+            values.extend(ld_all[LASSWELL_SLICE])
+
+        if self.include_neg3:
+            ld_neg = self._listdict_counts_all(neg_3_text) if need_ld else []
+            if "galc" in fams:
+                neg_3_joined = " ".join(neg_3_text)
+                neg_3_galc_nwords = len(neg_3_joined.split())
+                values.extend(self._galc_counts_all(neg_3_joined, neg_3_galc_nwords))
+            if "emolex" in fams:
+                values.extend(ld_neg[NRC_SLICE])
+            if "anew" in fams:
+                values.extend(self._anew_single_pass(neg_3_text))
+            if "sentic" in fams:
+                values.extend(self._sentic_single_pass(neg_3_text))
+            if "huliu" in fams:
+                values.extend(self._run_lu_hui(neg_3_text, nwords))
+            if "gi" in fams:
+                values.extend(ld_neg[GI_SLICE])
+            if "lasswell" in fams:
+                values.extend(ld_neg[LASSWELL_SLICE])
 
         return nwords, values
+
+
+_WORKER_ENGINE: SeanceEngine | None = None
+
+
+def _worker_init(
+    data_dir: str | None,
+    mode: str,
+    families: tuple[str, ...] | None,
+    include_neg3: bool,
+) -> None:
+    global _WORKER_ENGINE
+    lex = load_lexicons(data_dir)
+    _WORKER_ENGINE = SeanceEngine(lex, mode=mode, families=families, include_neg3=include_neg3)
+
+
+def _worker_score_file_batch(paths: list[str]) -> list[tuple[str, int, list[float | str]]]:
+    assert _WORKER_ENGINE is not None
+    eng = _WORKER_ENGINE
+    out: list[tuple[str, int, list[float | str]]] = []
+    for p in paths:
+        fname = os.path.basename(p)
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            raw_text = f.read()
+        nwords, vals = eng.score_text(raw_text)
+        out.append((fname, nwords, vals))
+    return out
+
+
+def _worker_score_doc_batch(docs: list[tuple[str, str]]) -> list[tuple[str, int, list[float | str]]]:
+    assert _WORKER_ENGINE is not None
+    eng = _WORKER_ENGINE
+    out: list[tuple[str, int, list[float | str]]] = []
+    for fname, raw_text in docs:
+        nwords, vals = eng.score_text(raw_text)
+        out.append((fname, nwords, vals))
+    return out
+
+
+def _chunked(seq: list, size: int) -> list[list]:
+    return [seq[i:i + size] for i in range(0, len(seq), size)]
+
+
+def process_corpus(
+    input_path: str | os.PathLike[str],
+    outfile: str | os.PathLike[str],
+    data_dir: str | os.PathLike[str] | None = None,
+    mode: str = "legacy",
+    *,
+    workers: int = 1,
+    fmt: str = "auto",
+    use_float32: bool = False,
+    round_digits: int | None = None,
+    families: Sequence[str] | str | None = None,
+    include_neg3: bool = True,
+    text_col: str | None = None,
+    id_col: str | None = None,
+) -> tuple[int, float]:
+    n_workers = min(max(1, workers), MAX_WORKERS)
+    out_fmt = infer_output_format(outfile, fmt)
+    norm_fams = normalize_families(families)
+    in_p = Path(input_path)
+    is_dir = in_p.is_dir()
+
+    lex = load_lexicons(data_dir)
+    engine = SeanceEngine(lex, mode=mode, families=norm_fams, include_neg3=include_neg3)
+
+    if is_dir:
+        file_paths = iter_input_paths(in_p)
+        n_docs = len(file_paths)
+        table_docs: list[tuple[str, str]] | None = None
+    else:
+        table_docs = load_table_docs(in_p, text_col=text_col, id_col=id_col)
+        file_paths = []
+        n_docs = len(table_docs)
+
+    t0 = time.perf_counter()
+
+    def _iter_rows():
+        if n_workers <= 1:
+            if is_dir:
+                for p in file_paths:
+                    fname = os.path.basename(p)
+                    with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                        raw_text = f.read()
+                    nwords, vals = engine.score_text(raw_text)
+                    yield fname, nwords, vals
+            else:
+                assert table_docs is not None
+                for fname, raw_text in table_docs:
+                    nwords, vals = engine.score_text(raw_text)
+                    yield fname, nwords, vals
+        else:
+            chunk_size = max(16, min(128, (n_docs + n_workers * 4 - 1) // (n_workers * 4)))
+            d_arg = os.fspath(data_dir) if data_dir is not None else None
+            with ProcessPoolExecutor(
+                max_workers=n_workers,
+                initializer=_worker_init,
+                initargs=(d_arg, mode, norm_fams, include_neg3),
+            ) as pool:
+                if is_dir:
+                    batches = _chunked(file_paths, chunk_size)
+                    for res_batch in pool.map(_worker_score_file_batch, batches):
+                        for row in res_batch:
+                            yield row
+                else:
+                    assert table_docs is not None
+                    batches = _chunked(table_docs, chunk_size)
+                    for res_batch in pool.map(_worker_score_doc_batch, batches):
+                        for row in res_batch:
+                            yield row
+
+    if out_fmt == "parquet":
+        write_parquet_rows(outfile, engine.header, _iter_rows(), use_float32=use_float32)
+    elif out_fmt == "csv.gz":
+        write_csv_rows(outfile, engine.header, _iter_rows(), gzip_out=True, round_digits=round_digits)
+    else:
+        write_csv_rows(outfile, engine.header, _iter_rows(), gzip_out=False, round_digits=round_digits)
+
+    dt = time.perf_counter() - t0
+    return n_docs, dt
 
 
 def process_directory(
@@ -431,21 +668,4 @@ def process_directory(
     data_dir: str | os.PathLike[str] | None = None,
     mode: str = "legacy",
 ) -> tuple[int, float]:
-    import time
-
-    lex = load_lexicons(data_dir)
-    engine = SeanceEngine(lex, mode=mode)
-    filenames = glob.glob(os.path.join(os.fspath(indir), "*.txt"))
-
-    t0 = time.perf_counter()
-    with open(outfile, "w", encoding="utf-8") as outf:
-        outf.write(",".join(engine.header) + "\n")
-        for filename in filenames:
-            fname = os.path.basename(filename)
-            with open(filename, "r", encoding="utf-8", errors="ignore") as f:
-                raw_text = f.read()
-            nwords, values = engine.score_text(raw_text)
-            vals_str = ",".join(str(v) for v in values)
-            outf.write("{0}, {1}, {2}\n".format(fname, nwords, vals_str))
-    dt = time.perf_counter() - t0
-    return len(filenames), dt
+    return process_corpus(indir, outfile, data_dir=data_dir, mode=mode)
