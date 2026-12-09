@@ -21,7 +21,7 @@ from .lexicons import (
 )
 from .vader_legacy import SentimentIntensityAnalyzer
 
-PUNCTUATION = (".", "!", "?", ",", ":", ";", "'", '"')
+PUNCTUATION = frozenset((".", "!", "?", ",", ":", ";", "'", '"'))
 
 NEG_LIST = [
     "aint", "arent", "cannot", "cant", "couldnt", "darent", "didnt", "doesnt",
@@ -33,6 +33,9 @@ NEG_LIST = [
     "oughtn't", "shan't", "shouldn't", "uh-uh", "wasn't", "weren't",
     "without", "wont", "wouldnt", "won't", "wouldn't", "rarely", "seldom", "despite",
 ]
+NEG_SET = frozenset(NEG_LIST)
+_WORD_RE = re.compile(r"\w+")
+_WEIRD_RE_CASE_CHARS = ("\u0130", "\u017f", "\u212a")
 
 
 def safe_divide(numerator: float, denominator: float) -> float:
@@ -76,34 +79,32 @@ def build_legacy_header() -> list[str]:
 
 
 def _tokenize_legacy(raw_text: str) -> tuple[str, int, list[str], list[str]]:
-    text = re.sub("‘", "'", raw_text)
-    text = re.sub("’", "'", text)
+    text = raw_text.replace("‘", "'").replace("’", "'")
     nwords = len(text.split())
 
     pre_text = raw_text.lower().split()
     text_2: list[str] = []
+    punc = PUNCTUATION
     for word in pre_text:
-        if len(word) < 1:
+        lw = len(word)
+        if lw < 1:
             continue
-        if len(word) == 1 and word in PUNCTUATION:
+        if lw == 1 and word in punc:
             continue
-        if word[-1] in PUNCTUATION:
+        if word[-1] in punc:
             word = word[:-1]
-        if word[0] in PUNCTUATION:
+        if word[0] in punc:
             word = word[1:]
         text_2.append(word)
 
     neg_3_text: list[str] = []
-    neg_check: list[str] = []
+    neg_set = NEG_SET
+    cooldown = 0
     for item in text_2:
-        neg_check.append(item)
-        if len(neg_check) > 4:
-            neg_check = neg_check[1:]
-        checker = 0
-        for w in neg_check:
-            if w in NEG_LIST:
-                checker += 1
-        if checker > 0:
+        if item in neg_set:
+            cooldown = 4
+        if cooldown > 0:
+            cooldown -= 1
             continue
         neg_3_text.append(item)
 
@@ -113,24 +114,61 @@ def _tokenize_legacy(raw_text: str) -> tuple[str, int, list[str], list[str]]:
 class SeanceEngine:
     def __init__(self, lexicons: LexiconBundle, mode: str = "legacy") -> None:
         if mode != "legacy":
-            raise ValueError(f"Unsupported mode in step 0: {mode}")
+            raise ValueError(f"Unsupported mode: {mode}")
         self.lex = lexicons
         self.mode = mode
         self.header = build_legacy_header()
         self._vader = SentimentIntensityAnalyzer(
             self.lex.vader_lexicon_path, self.lex.vader_emoji_path
         )
+        self._galc_word_cache: dict[str, tuple[tuple[int, int], ...]] = {}
+
+    def _resolve_galc_word(self, tok: str) -> tuple[tuple[int, int], ...]:
+        counts: dict[int, int] = {}
+        exact = self.lex.galc_exact_map.get(tok)
+        if exact is not None:
+            for cat_idx, w in exact:
+                counts[cat_idx] = counts.get(cat_idx, 0) + w
+        node = self.lex.galc_prefix_trie
+        for ch in tok:
+            node = node.get(ch)
+            if node is None:
+                break
+            hit = node.get(None)
+            if hit is not None:
+                for cat_idx, w in hit:
+                    counts[cat_idx] = counts.get(cat_idx, 0) + w
+        res = tuple(sorted(counts.items())) if counts else ()
+        self._galc_word_cache[tok] = res
+        return res
 
     def _galc_counts_all(self, text: str, nwords: int) -> list[float]:
         if nwords == 0:
             return [0] * len(GALC_KEYS)
-        out: list[float] = []
-        for pats in self.lex.galc_patterns:
-            counter = 0
-            for pat in pats:
-                counter += len(pat.findall(text))
-            out.append(counter / nwords)
-        return out
+        if not text.isascii() and any(ch in text for ch in _WEIRD_RE_CASE_CHARS):
+            out: list[float] = []
+            for pats in self.lex.galc_patterns:
+                counter = 0
+                for pat in pats:
+                    counter += len(pat.findall(text))
+                out.append(counter / nwords)
+            return out
+
+        text_lower = text.lower()
+        counts = [0] * len(GALC_KEYS)
+        cache = self._galc_word_cache
+        resolve = self._resolve_galc_word
+        for tok, freq in Counter(_WORD_RE.findall(text_lower)).items():
+            hits = cache.get(tok)
+            if hits is None:
+                hits = resolve(tok)
+            if hits:
+                for cat_idx, w in hits:
+                    counts[cat_idx] += freq * w
+        for cat_idx, needle, pat in self.lex.galc_special_patterns:
+            if needle in text_lower:
+                counts[cat_idx] += len(pat.findall(text))
+        return [c / nwords for c in counts]
 
     def _listdict_counts_all(self, in_text: list[str]) -> list[float]:
         nwords = len(in_text)
@@ -146,21 +184,29 @@ class SeanceEngine:
                     counts[k] += freq
         return [c / nwords for c in counts]
 
-    def _datadict_count(self, in_text: list[str], data_dict: dict[str, str], number: int) -> float:
-        counter = 0
-        sum_counter = 0
+    def _anew_single_pass(self, in_text: list[str]) -> list[float]:
         nwords = len(in_text)
-        lemma_dict = self.lex.lemma_dict
+        if nwords == 0:
+            return [0, 0, 0, 0, 0, 0]
+        anew = self.lex.anew_effective
+        hits = 0
+        s0 = 0
+        s1 = 0
+        s2 = 0
         for word in in_text:
-            if word in data_dict:
-                counter += 1
-                sum_counter += float(data_dict[word])
-            elif word in lemma_dict and lemma_dict[word] in data_dict:
-                counter += 1
-                sum_counter += float(data_dict[lemma_dict[word]])
-        if number == 0:
-            return safe_divide(sum_counter, counter)
-        return safe_divide(sum_counter, nwords)
+            vals = anew.get(word)
+            if vals is not None:
+                hits += 1
+                s0 += vals[0]
+                s1 += vals[1]
+                s2 += vals[2]
+        if hits == 0:
+            return [0, 0.0, 0, 0.0, 0, 0.0]
+        return [
+            s0 / hits, s0 / nwords,
+            s1 / hits, s1 / nwords,
+            s2 / hits, s2 / nwords,
+        ]
 
     def _sentic_single_pass(self, in_text: list[str]) -> list[float]:
         """Reproduce Ngram_DataDict_counter across all 5 SenticNet dimensions in one pass."""
@@ -168,6 +214,7 @@ class SeanceEngine:
         if n == 0:
             return [0, 0, 0, 0, 0]
         sentic = self.lex.sentic_table
+        multi_starts = self.lex.sentic_multi_starts
         lemma_dict = self.lex.lemma_dict
 
         c0 = 0
@@ -178,9 +225,8 @@ class SeanceEngine:
         position = 0
         denominator = 0
 
-        for _ in in_text:
-            if position > n - 1:
-                break
+        while position < n:
+            rem = n - position
             word = in_text[position]
             sv = sentic.get(word)
             if sv is None:
@@ -188,7 +234,42 @@ class SeanceEngine:
                 if lem is not None:
                     sv = sentic.get(lem)
 
-            if n - position < 2:
+            if rem > 4:
+                if word in multi_starts:
+                    fivegram = " ".join(in_text[position:position + 4])
+                    fv = sentic.get(fivegram)
+                    if fv is not None:
+                        c0 += fv[0]; c1 += fv[1]; c2 += fv[2]; c3 += fv[3]; c4 += fv[4]
+                        denominator += 1
+                        position += 4
+                        continue
+                    quadgram = " ".join(in_text[position:position + 3])
+                    qv = sentic.get(quadgram)
+                    if qv is not None:
+                        c0 += qv[0]; c1 += qv[1]; c2 += qv[2]; c3 += qv[3]; c4 += qv[4]
+                        denominator += 1
+                        position += 4
+                        continue
+                    trigram = " ".join(in_text[position:position + 2])
+                    tv = sentic.get(trigram)
+                    if tv is not None:
+                        c0 += tv[0]; c1 += tv[1]; c2 += tv[2]; c3 += tv[3]; c4 += tv[4]
+                        denominator += 1
+                        position += 3
+                        continue
+                bv = sentic.get(word)
+                if bv is not None:
+                    c0 += bv[0]; c1 += bv[1]; c2 += bv[2]; c3 += bv[3]; c4 += bv[4]
+                    denominator += 1
+                    position += 2
+                    continue
+                if sv is not None:
+                    c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
+                    denominator += 1
+                position += 1
+                continue
+
+            if rem < 2:
                 if sv is not None:
                     c0 += sv[0]; c1 += sv[1]; c2 += sv[2]; c3 += sv[3]; c4 += sv[4]
                     denominator += 1
@@ -322,9 +403,7 @@ class SeanceEngine:
         ld_all = self._listdict_counts_all(text_2)
         values.extend(self._galc_counts_all(text, nwords))
         values.extend(ld_all[NRC_SLICE])
-        for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
-            values.append(self._datadict_count(text_2, dd, 0))
-            values.append(self._datadict_count(text_2, dd, 1))
+        values.extend(self._anew_single_pass(text_2))
         values.extend(self._sentic_single_pass(text_2))
         values.extend(self._run_vader(raw_text))
         values.extend(self._run_lu_hui(text_2, nwords))
@@ -337,9 +416,7 @@ class SeanceEngine:
         ld_neg = self._listdict_counts_all(neg_3_text)
         values.extend(self._galc_counts_all(neg_3_joined, neg_3_galc_nwords))
         values.extend(ld_neg[NRC_SLICE])
-        for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
-            values.append(self._datadict_count(neg_3_text, dd, 0))
-            values.append(self._datadict_count(neg_3_text, dd, 1))
+        values.extend(self._anew_single_pass(neg_3_text))
         values.extend(self._sentic_single_pass(neg_3_text))
         values.extend(self._run_lu_hui(neg_3_text, nwords))
         values.extend(ld_neg[GI_SLICE])

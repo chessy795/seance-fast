@@ -104,18 +104,23 @@ class LexiconBundle:
     data_dir: Path
     affect_dict: dict[str, list[str]]
     galc_patterns: tuple[tuple[re.Pattern[str], ...], ...]
+    galc_exact_map: dict[str, tuple[tuple[int, int], ...]]
+    galc_prefix_trie: dict
+    galc_special_patterns: tuple[tuple[int, str, re.Pattern[str]], ...]
     gi_dict: dict[str, set[str]]
     listdict_index: dict[str, tuple[int, ...]]
     lemma_dict: dict[str, str]
     valence: dict[str, str]
     arousal: dict[str, str]
     dominance: dict[str, str]
+    anew_effective: dict[str, tuple[float, float, float]]
     pleasantness: dict[str, str]
     attention: dict[str, str]
     sensitivity: dict[str, str]
     aptitude: dict[str, str]
     polarity: dict[str, str]
     sentic_table: dict[str, tuple[float, float, float, float, float]]
+    sentic_multi_starts: frozenset[str]
     lu_hui_positive: frozenset[str]
     lu_hui_negative: frozenset[str]
     vader_lexicon_path: Path
@@ -136,17 +141,53 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
         affect_dict[entries[0]] = entries[1:]
 
     galc_patterns_list: list[tuple[re.Pattern[str], ...]] = []
-    for key in GALC_KEYS:
+    galc_exact_counts: dict[str, dict[int, int]] = {}
+    galc_prefix_counts: dict[str, dict[int, int]] = {}
+    galc_special_list: list[tuple[int, str, re.Pattern[str]]] = []
+    ascii_alpha_re = re.compile(r"^[A-Za-z]+$")
+
+    for cat_idx, key in enumerate(GALC_KEYS):
         pats = []
         for item in affect_dict[key]:
             if item == "":
                 continue
             if item[-1] == "*":
-                pats.append(re.compile(r"\b" + item[:-1] + r".*?\b", re.IGNORECASE))
+                stem = item[:-1]
+                pats.append(re.compile(r"\b" + stem + r".*?\b", re.IGNORECASE))
+                if ascii_alpha_re.match(stem):
+                    low = stem.lower()
+                    d_cat = galc_prefix_counts.setdefault(low, {})
+                    d_cat[cat_idx] = d_cat.get(cat_idx, 0) + 1
+                else:
+                    galc_special_list.append(
+                        (cat_idx, stem.lower(), re.compile(r"\b" + stem + r".*?\b", re.IGNORECASE))
+                    )
             else:
                 pats.append(re.compile(r"\b" + item + r"\b", re.IGNORECASE))
+                if ascii_alpha_re.match(item):
+                    low = item.lower()
+                    d_cat = galc_exact_counts.setdefault(low, {})
+                    d_cat[cat_idx] = d_cat.get(cat_idx, 0) + 1
+                else:
+                    galc_special_list.append(
+                        (cat_idx, item.lower(), re.compile(r"\b" + item + r"\b", re.IGNORECASE))
+                    )
         galc_patterns_list.append(tuple(pats))
     galc_patterns = tuple(galc_patterns_list)
+    galc_exact_map: dict[str, tuple[tuple[int, int], ...]] = {
+        w: tuple(sorted(cats.items())) for w, cats in galc_exact_counts.items()
+    }
+    galc_prefix_trie: dict = {}
+    for stem, cats in galc_prefix_counts.items():
+        node = galc_prefix_trie
+        for ch in stem:
+            nxt = node.get(ch)
+            if nxt is None:
+                nxt = {}
+                node[ch] = nxt
+            node = nxt
+        node[None] = tuple(sorted(cats.items()))
+    galc_special_patterns = tuple(galc_special_list)
 
     gi_lines = (d / "inquirerbasic.txt").read_text(encoding="utf-8").splitlines(keepends=True)
     gi_dict: dict[str, set[str]] = {}
@@ -166,6 +207,18 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
     anew_lines = (d / "affective_norms.txt").read_text(encoding="utf-8").splitlines(keepends=True)
     sentic_lines = (d / "senticnet_data.txt").read_text(encoding="utf-8").splitlines(keepends=True)
 
+    valence = _dict_builder(anew_lines, 1)
+    arousal = _dict_builder(anew_lines, 2)
+    dominance = _dict_builder(anew_lines, 3)
+    anew_base = {
+        k: (float(valence[k]), float(arousal[k]), float(dominance[k]))
+        for k in valence
+    }
+    anew_effective: dict[str, tuple[float, float, float]] = dict(anew_base)
+    for w, lem in lemma_dict.items():
+        if w not in anew_effective and lem in anew_base:
+            anew_effective[w] = anew_base[lem]
+
     pleasantness = _dict_builder(sentic_lines, 1)
     attention = _dict_builder(sentic_lines, 2)
     sensitivity = _dict_builder(sentic_lines, 3)
@@ -181,6 +234,7 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
         )
         for k in pleasantness
     }
+    sentic_multi_starts = frozenset(k.split(" ", 1)[0] for k in sentic_table if " " in k)
 
     lu_hui_positive = frozenset((d / "positive_words.txt").read_text(encoding="utf-8").split("\n"))
     lu_hui_negative = frozenset((d / "negative_words.txt").read_text(encoding="utf-8").split("\n"))
@@ -209,18 +263,23 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
         data_dir=d,
         affect_dict=affect_dict,
         galc_patterns=galc_patterns,
+        galc_exact_map=galc_exact_map,
+        galc_prefix_trie=galc_prefix_trie,
+        galc_special_patterns=galc_special_patterns,
         gi_dict=gi_dict,
         listdict_index=listdict_index,
         lemma_dict=lemma_dict,
-        valence=_dict_builder(anew_lines, 1),
-        arousal=_dict_builder(anew_lines, 2),
-        dominance=_dict_builder(anew_lines, 3),
+        valence=valence,
+        arousal=arousal,
+        dominance=dominance,
+        anew_effective=anew_effective,
         pleasantness=pleasantness,
         attention=attention,
         sensitivity=sensitivity,
         aptitude=aptitude,
         polarity=polarity,
         sentic_table=sentic_table,
+        sentic_multi_starts=sentic_multi_starts,
         lu_hui_positive=lu_hui_positive,
         lu_hui_negative=lu_hui_negative,
         vader_lexicon_path=d / "vader_lexicon.txt",

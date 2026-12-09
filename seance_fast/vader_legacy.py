@@ -7,21 +7,22 @@ Original VADER:
 Bundled in SEANCE 1.2.0 (original/data_files/vaderSentiment.py).
 """
 import math
-import re
 import string
-from itertools import product
 
 B_INCR = 0.293
 B_DECR = -0.293
 C_INCR = 0.733
 N_SCALAR = -0.74
 
-REGEX_REMOVE_PUNCTUATION = re.compile('[%s]' % re.escape(string.punctuation))
+_PUNC_TRANS = str.maketrans("", "", string.punctuation)
 
 PUNC_LIST = [
     ".", "!", "?", ",", ";", ":", "-", "'", "\"",
     "!!", "!!!", "??", "???", "?!?", "!?!", "?!?!", "!?!?",
 ]
+_PUNC_TUPLE = tuple(PUNC_LIST)
+_PUNC_CHARS = frozenset("".join(PUNC_LIST))
+
 NEGATE = [
     "aint", "arent", "cannot", "cant", "couldnt", "darent", "didnt", "doesnt",
     "ain't", "aren't", "can't", "couldn't", "daren't", "didn't", "doesn't",
@@ -32,6 +33,7 @@ NEGATE = [
     "oughtn't", "shan't", "shouldn't", "uh-uh", "wasn't", "weren't",
     "without", "wont", "wouldnt", "won't", "wouldn't", "rarely", "seldom", "despite",
 ]
+NEGATE_SET = frozenset(NEGATE)
 
 BOOSTER_DICT = {
     "absolutely": B_INCR, "amazingly": B_INCR, "awfully": B_INCR, "completely": B_INCR, "considerably": B_INCR,
@@ -61,10 +63,8 @@ SPECIAL_CASE_IDIOMS = {
 
 def negated(input_words, include_nt=True):
     input_words = [str(w).lower() for w in input_words]
-    neg_words = []
-    neg_words.extend(NEGATE)
-    for word in neg_words:
-        if word in input_words:
+    for word in input_words:
+        if word in NEGATE_SET:
             return True
     if include_nt:
         for word in input_words:
@@ -75,6 +75,10 @@ def negated(input_words, include_nt=True):
         if i > 0 and input_words[i - 1] != "at":
             return True
     return False
+
+
+def _is_negated_word(w_lower: str) -> bool:
+    return w_lower in NEGATE_SET or "n't" in w_lower
 
 
 def normalize(score, alpha=15):
@@ -122,23 +126,33 @@ class SentiText(object):
         self.words_and_emoticons = self._words_and_emoticons()
         self.is_cap_diff = allcap_differential(self.words_and_emoticons)
 
-    def _words_plus_punc(self):
-        no_punc_text = REGEX_REMOVE_PUNCTUATION.sub('', self.text)
-        words_only = no_punc_text.split()
-        words_only = set(w for w in words_only if len(w) > 1)
-        punc_before = {''.join(p): p[1] for p in product(PUNC_LIST, words_only)}
-        punc_after = {''.join(p): p[0] for p in product(words_only, PUNC_LIST)}
-        words_punc_dict = punc_before
-        words_punc_dict.update(punc_after)
-        return words_punc_dict
-
     def _words_and_emoticons(self):
-        wes = self.text.split()
-        words_punc_dict = self._words_plus_punc()
-        wes = [we for we in wes if len(we) > 1]
+        no_punc_text = self.text.translate(_PUNC_TRANS)
+        words_only = {w for w in no_punc_text.split() if len(w) > 1}
+        wes = [we for we in self.text.split() if len(we) > 1]
+        punc_chars = _PUNC_CHARS
+        punc_tuple = _PUNC_TUPLE
         for i, we in enumerate(wes):
-            if we in words_punc_dict:
-                wes[i] = words_punc_dict[we]
+            if we in words_only:
+                continue
+            if we[-1] in punc_chars:
+                matched = False
+                for p in punc_tuple:
+                    if we.endswith(p):
+                        cand = we[:-len(p)]
+                        if cand in words_only:
+                            wes[i] = cand
+                            matched = True
+                            break
+                if matched:
+                    continue
+            if we[0] in punc_chars:
+                for p in punc_tuple:
+                    if we.startswith(p):
+                        cand = we[len(p):]
+                        if cand in words_only:
+                            wes[i] = cand
+                            break
         return wes
 
 
@@ -167,42 +181,46 @@ class SentimentIntensityAnalyzer(object):
         return emoji_dict
 
     def polarity_scores(self, text):
-        text_token_list = text.split()
-        text_no_emoji_lst = []
-        for token in text_token_list:
-            if token in self.emojis:
-                description = self.emojis[token]
-                text_no_emoji_lst.append(description)
-            else:
-                text_no_emoji_lst.append(token)
-        text = " ".join(x for x in text_no_emoji_lst)
+        if not text.isascii():
+            emojis = self.emojis
+            text = " ".join(emojis.get(tok, tok) for tok in text.split())
+        else:
+            text = " ".join(text.split())
 
         sentitext = SentiText(text)
 
         sentiments = []
         words_and_emoticons = sentitext.words_and_emoticons
-        for item in words_and_emoticons:
+        words_lower = [w.lower() for w in words_and_emoticons]
+        first_idx: dict[str, int] = {}
+        for idx, tok in enumerate(words_and_emoticons):
+            if tok not in first_idx:
+                first_idx[tok] = idx
+
+        n_words = len(words_and_emoticons)
+        for item, item_low in zip(words_and_emoticons, words_lower):
             valence = 0
-            i = words_and_emoticons.index(item)
-            if item.lower() in BOOSTER_DICT:
+            i = first_idx[item]
+            if item_low in BOOSTER_DICT:
                 sentiments.append(valence)
                 continue
-            if (i < len(words_and_emoticons) - 1 and item.lower() == "kind" and
-                    words_and_emoticons[i + 1].lower() == "of"):
+            if i < n_words - 1 and item_low == "kind" and words_lower[i + 1] == "of":
                 sentiments.append(valence)
                 continue
 
-            sentiments = self.sentiment_valence(valence, sentitext, item, i, sentiments)
+            sentiments = self.sentiment_valence(
+                valence, sentitext, item, item_low, i, sentiments, words_lower
+            )
 
-        sentiments = self._but_check(words_and_emoticons, sentiments)
+        sentiments = self._but_check(words_lower, sentiments)
         return self.score_valence(sentiments, text)
 
-    def sentiment_valence(self, valence, sentitext, item, i, sentiments):
+    def sentiment_valence(self, valence, sentitext, item, item_lowercase, i, sentiments, words_lower):
         is_cap_diff = sentitext.is_cap_diff
         words_and_emoticons = sentitext.words_and_emoticons
-        item_lowercase = item.lower()
-        if item_lowercase in self.lexicon:
-            valence = self.lexicon[item_lowercase]
+        lexicon = self.lexicon
+        if item_lowercase in lexicon:
+            valence = lexicon[item_lowercase]
             if item.isupper() and is_cap_diff:
                 if valence > 0:
                     valence += C_INCR
@@ -210,34 +228,31 @@ class SentimentIntensityAnalyzer(object):
                     valence -= C_INCR
 
             for start_i in range(0, 3):
-                if i > start_i and words_and_emoticons[i - (start_i + 1)].lower() not in self.lexicon:
+                if i > start_i and words_lower[i - (start_i + 1)] not in lexicon:
                     s = scalar_inc_dec(words_and_emoticons[i - (start_i + 1)], valence, is_cap_diff)
                     if start_i == 1 and s != 0:
                         s = s * 0.95
                     if start_i == 2 and s != 0:
                         s = s * 0.9
                     valence = valence + s
-                    valence = self._negation_check(valence, words_and_emoticons, start_i, i)
+                    valence = self._negation_check(valence, words_lower, start_i, i)
                     if start_i == 2:
-                        valence = self._special_idioms_check(valence, words_and_emoticons, i)
+                        valence = self._special_idioms_check(valence, words_lower, i)
 
-            valence = self._least_check(valence, words_and_emoticons, i)
+            valence = self._least_check(valence, words_lower, i)
         sentiments.append(valence)
         return sentiments
 
-    def _least_check(self, valence, words_and_emoticons, i):
-        if i > 1 and words_and_emoticons[i - 1].lower() not in self.lexicon \
-                and words_and_emoticons[i - 1].lower() == "least":
-            if words_and_emoticons[i - 2].lower() != "at" and words_and_emoticons[i - 2].lower() != "very":
+    def _least_check(self, valence, words_lower, i):
+        if i > 1 and words_lower[i - 1] not in self.lexicon and words_lower[i - 1] == "least":
+            if words_lower[i - 2] != "at" and words_lower[i - 2] != "very":
                 valence = valence * N_SCALAR
-        elif i > 0 and words_and_emoticons[i - 1].lower() not in self.lexicon \
-                and words_and_emoticons[i - 1].lower() == "least":
+        elif i > 0 and words_lower[i - 1] not in self.lexicon and words_lower[i - 1] == "least":
             valence = valence * N_SCALAR
         return valence
 
     @staticmethod
-    def _but_check(words_and_emoticons, sentiments):
-        words_and_emoticons_lower = [str(w).lower() for w in words_and_emoticons]
+    def _but_check(words_and_emoticons_lower, sentiments):
         if 'but' in words_and_emoticons_lower:
             bi = words_and_emoticons_lower.index('but')
             for sentiment in sentiments:
@@ -251,57 +266,48 @@ class SentimentIntensityAnalyzer(object):
         return sentiments
 
     @staticmethod
-    def _special_idioms_check(valence, words_and_emoticons, i):
-        words_and_emoticons_lower = [str(w).lower() for w in words_and_emoticons]
-        onezero = "{0} {1}".format(words_and_emoticons_lower[i - 1], words_and_emoticons_lower[i])
-        twoonezero = "{0} {1} {2}".format(
-            words_and_emoticons_lower[i - 2], words_and_emoticons_lower[i - 1], words_and_emoticons_lower[i]
-        )
-        twoone = "{0} {1}".format(words_and_emoticons_lower[i - 2], words_and_emoticons_lower[i - 1])
-        threetwoone = "{0} {1} {2}".format(
-            words_and_emoticons_lower[i - 3], words_and_emoticons_lower[i - 2], words_and_emoticons_lower[i - 1]
-        )
-        threetwo = "{0} {1}".format(words_and_emoticons_lower[i - 3], words_and_emoticons_lower[i - 2])
+    def _special_idioms_check(valence, words_and_emoticons_lower, i):
+        onezero = f"{words_and_emoticons_lower[i - 1]} {words_and_emoticons_lower[i]}"
+        twoonezero = f"{words_and_emoticons_lower[i - 2]} {words_and_emoticons_lower[i - 1]} {words_and_emoticons_lower[i]}"
+        twoone = f"{words_and_emoticons_lower[i - 2]} {words_and_emoticons_lower[i - 1]}"
+        threetwoone = f"{words_and_emoticons_lower[i - 3]} {words_and_emoticons_lower[i - 2]} {words_and_emoticons_lower[i - 1]}"
+        threetwo = f"{words_and_emoticons_lower[i - 3]} {words_and_emoticons_lower[i - 2]}"
 
-        sequences = [onezero, twoonezero, twoone, threetwoone, threetwo]
+        sequences = (onezero, twoonezero, twoone, threetwoone, threetwo)
         for seq in sequences:
             if seq in SPECIAL_CASE_IDIOMS:
                 valence = SPECIAL_CASE_IDIOMS[seq]
                 break
 
         if len(words_and_emoticons_lower) - 1 > i:
-            zeroone = "{0} {1}".format(words_and_emoticons_lower[i], words_and_emoticons_lower[i + 1])
+            zeroone = f"{words_and_emoticons_lower[i]} {words_and_emoticons_lower[i + 1]}"
             if zeroone in SPECIAL_CASE_IDIOMS:
                 valence = SPECIAL_CASE_IDIOMS[zeroone]
         if len(words_and_emoticons_lower) - 1 > i + 1:
-            zeroonetwo = "{0} {1} {2}".format(
-                words_and_emoticons_lower[i], words_and_emoticons_lower[i + 1], words_and_emoticons_lower[i + 2]
-            )
+            zeroonetwo = f"{words_and_emoticons_lower[i]} {words_and_emoticons_lower[i + 1]} {words_and_emoticons_lower[i + 2]}"
             if zeroonetwo in SPECIAL_CASE_IDIOMS:
                 valence = SPECIAL_CASE_IDIOMS[zeroonetwo]
 
-        n_grams = [threetwoone, threetwo, twoone]
-        for n_gram in n_grams:
+        for n_gram in (threetwoone, threetwo, twoone):
             if n_gram in BOOSTER_DICT:
                 valence = valence + BOOSTER_DICT[n_gram]
         return valence
 
     @staticmethod
-    def _negation_check(valence, words_and_emoticons, start_i, i):
-        words_and_emoticons_lower = [str(w).lower() for w in words_and_emoticons]
+    def _negation_check(valence, words_and_emoticons_lower, start_i, i):
         if start_i == 0:
-            if negated([words_and_emoticons_lower[i - (start_i + 1)]]):
+            if _is_negated_word(words_and_emoticons_lower[i - 1]):
                 valence = valence * N_SCALAR
-        if start_i == 1:
+        elif start_i == 1:
             if words_and_emoticons_lower[i - 2] == "never" and (
                 words_and_emoticons_lower[i - 1] == "so" or words_and_emoticons_lower[i - 1] == "this"
             ):
                 valence = valence * 1.25
             elif words_and_emoticons_lower[i - 2] == "without" and words_and_emoticons_lower[i - 1] == "doubt":
                 valence = valence
-            elif negated([words_and_emoticons_lower[i - (start_i + 1)]]):
+            elif _is_negated_word(words_and_emoticons_lower[i - 2]):
                 valence = valence * N_SCALAR
-        if start_i == 2:
+        elif start_i == 2:
             if (
                 words_and_emoticons_lower[i - 3] == "never"
                 and (words_and_emoticons_lower[i - 2] == "so" or words_and_emoticons_lower[i - 2] == "this")
@@ -313,7 +319,7 @@ class SentimentIntensityAnalyzer(object):
                 and (words_and_emoticons_lower[i - 2] == "doubt" or words_and_emoticons_lower[i - 1] == "doubt")
             ):
                 valence = valence
-            elif negated([words_and_emoticons_lower[i - (start_i + 1)]]):
+            elif _is_negated_word(words_and_emoticons_lower[i - 3]):
                 valence = valence * N_SCALAR
         return valence
 

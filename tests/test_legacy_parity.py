@@ -73,6 +73,48 @@ def test_vader_reuses_single_analyzer_and_is_stateless() -> None:
     assert a != b
 
 
+def test_galc_ascii_scanner_matches_regex_fallback() -> None:
+    lex = load_lexicons()
+    eng = SeanceEngine(lex, mode="legacy")
+    # Mixed case, punctuation, laid-back, overlapping wary/wari*, and non-ASCII fallback
+    sample_ascii = "Wary warriors were laid-back, admiringly smiling! happy_day"
+    nwords = len(sample_ascii.split())
+    fast_vals = eng._galc_counts_all(sample_ascii, nwords)
+    regex_vals = [sum(len(p.findall(sample_ascii)) for p in pats) / nwords for pats in lex.galc_patterns]
+    assert fast_vals == regex_vals
+
+    sample_non_ascii = "Café smiling laid-back 😀 admiration"
+    nwords2 = len(sample_non_ascii.split())
+    assert eng._galc_counts_all(sample_non_ascii, nwords2) == [
+        sum(len(p.findall(sample_non_ascii)) for p in pats) / nwords2 for pats in lex.galc_patterns
+    ]
+
+
+def test_vader_duplicate_token_and_but_parity() -> None:
+    lex = load_lexicons()
+    eng = SeanceEngine(lex, mode="legacy")
+    # Repeated tokens and "but" trigger VADER's legacy first_idx and sentiments.index behavior
+    _, vals = eng.score_text("good good not good but bad bad!! really great?")
+    idx_neg = eng.header.index("vader_negative") - 2
+    idx_comp = eng.header.index("vader_compound") - 2
+    assert isinstance(vals[idx_neg], float)
+    assert isinstance(vals[idx_comp], float)
+
+
+def test_anew_single_pass_lemma_precedence_and_cooldown_overlap() -> None:
+    lex = load_lexicons()
+    eng = SeanceEngine(lex, mode="legacy")
+    # Overlapping negators: "not" resets the 4-token window
+    _, vals = eng.score_text("not not happy fine good awesome")
+    idx_pos = eng.header.index("hu_liu_pos_nwords_neg_3") - 2
+    # "happy" (1), "fine" (2), "good" (3) after 2nd "not" are dropped; "awesome" survives.
+    assert vals[idx_pos] == 1 / 6
+    # Zero-hit ANEW preserves int 0 for mean-over-hits and float 0.0 for nwords-normalized
+    _, zvals = eng.score_text("xyzzy plugh")
+    assert repr(zvals[eng.header.index("Valence") - 2]) == "0"
+    assert repr(zvals[eng.header.index("Valence_nwords") - 2]) == "0.0"
+
+
 def test_legacy_matches_original_n200_bytes(tmp_path: Path) -> None:
     out_csv = tmp_path / "fast_n200.csv"
     n, _ = process_directory(CORPUS_N200, out_csv, mode="legacy")
