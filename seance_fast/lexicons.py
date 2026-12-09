@@ -103,6 +103,7 @@ LASSWELL_SLICE = slice(len(NRC_KEYS) + len(GI_KEYS), len(ALL_LISTDICT_KEYS))
 class LexiconBundle:
     data_dir: Path
     affect_dict: dict[str, list[str]]
+    galc_patterns: tuple[tuple[re.Pattern[str], ...], ...]
     gi_dict: dict[str, set[str]]
     listdict_index: dict[str, tuple[int, ...]]
     lemma_dict: dict[str, str]
@@ -133,6 +134,19 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
     for line in affect_raw.split("\n"):
         entries = line.split("\t")
         affect_dict[entries[0]] = entries[1:]
+
+    galc_patterns_list: list[tuple[re.Pattern[str], ...]] = []
+    for key in GALC_KEYS:
+        pats = []
+        for item in affect_dict[key]:
+            if item == "":
+                continue
+            if item[-1] == "*":
+                pats.append(re.compile(r"\b" + item[:-1] + r".*?\b", re.IGNORECASE))
+            else:
+                pats.append(re.compile(r"\b" + item + r"\b", re.IGNORECASE))
+        galc_patterns_list.append(tuple(pats))
+    galc_patterns = tuple(galc_patterns_list)
 
     gi_lines = (d / "inquirerbasic.txt").read_text(encoding="utf-8").splitlines(keepends=True)
     gi_dict: dict[str, set[str]] = {}
@@ -194,6 +208,7 @@ def load_lexicons(data_dir: str | os.PathLike[str] | None = None) -> LexiconBund
     return LexiconBundle(
         data_dir=d,
         affect_dict=affect_dict,
+        galc_patterns=galc_patterns,
         gi_dict=gi_dict,
         listdict_index=listdict_index,
         lemma_dict=lemma_dict,

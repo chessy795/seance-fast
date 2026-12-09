@@ -118,18 +118,16 @@ class SeanceEngine:
         self.mode = mode
         self.header = build_legacy_header()
 
-    def _regex_count(self, key: str, text: str) -> float:
-        counter = 0
-        nwords = len(text.split())
-        for item in self.lex.affect_dict[key]:
-            if item == "":
-                continue
-            if item[-1] == "*":
-                my_regex = r"\b" + item[0:-1] + r".*?\b"
-            else:
-                my_regex = r"\b" + item + r"\b"
-            counter += len(re.findall(my_regex, text, re.IGNORECASE))
-        return safe_divide(counter, nwords)
+    def _galc_counts_all(self, text: str, nwords: int) -> list[float]:
+        if nwords == 0:
+            return [0] * len(GALC_KEYS)
+        out: list[float] = []
+        for pats in self.lex.galc_patterns:
+            counter = 0
+            for pat in pats:
+                counter += len(pat.findall(text))
+            out.append(counter / nwords)
+        return out
 
     def _listdict_counts_all(self, in_text: list[str]) -> list[float]:
         nwords = len(in_text)
@@ -322,8 +320,7 @@ class SeanceEngine:
 
         # All Words
         ld_all = self._listdict_counts_all(text_2)
-        for key in GALC_KEYS:
-            values.append(self._regex_count(key, text))
+        values.extend(self._galc_counts_all(text, nwords))
         values.extend(ld_all[NRC_SLICE])
         for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
             values.append(self._datadict_count(text_2, dd, 0))
@@ -336,9 +333,9 @@ class SeanceEngine:
 
         # Negation Controlled (neg_3)
         neg_3_joined = " ".join(neg_3_text)
+        neg_3_galc_nwords = len(neg_3_joined.split())
         ld_neg = self._listdict_counts_all(neg_3_text)
-        for key in GALC_KEYS:
-            values.append(self._regex_count(key, neg_3_joined))
+        values.extend(self._galc_counts_all(neg_3_joined, neg_3_galc_nwords))
         values.extend(ld_neg[NRC_SLICE])
         for dd in (self.lex.valence, self.lex.arousal, self.lex.dominance):
             values.append(self._datadict_count(neg_3_text, dd, 0))

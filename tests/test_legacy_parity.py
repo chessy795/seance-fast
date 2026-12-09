@@ -52,6 +52,17 @@ def test_sentic_single_pass_matches_legacy_state_machine() -> None:
     assert vals[idx_pol] == expected_pol
 
 
+def test_compiled_galc_overlapping_and_wildcard_matches() -> None:
+    lex = load_lexicons()
+    eng = SeanceEngine(lex, mode="legacy")
+    # In Happiness_GALC, "enjoy*" matches "enjoyment"; also test case-insensitivity and hyphenated "laid-back".
+    _, vals = eng.score_text("Enjoyment and laid-back calm")
+    idx_hap = eng.header.index("Happiness_GALC") - 2
+    idx_rel = eng.header.index("Relaxation/Serenity_GALC") - 2
+    assert vals[idx_hap] == 1 / 4
+    assert vals[idx_rel] == 2 / 4
+
+
 def test_legacy_matches_original_n200_bytes(tmp_path: Path) -> None:
     out_csv = tmp_path / "fast_n200.csv"
     n, _ = process_directory(CORPUS_N200, out_csv, mode="legacy")
