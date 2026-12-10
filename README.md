@@ -1,6 +1,6 @@
 # seance_fast
 
-A fast, faithful modern Python reimplementation of **SEANCE 1.2.0** (Sentiment Analysis and Cognition Engine).
+A fast, faithful modern Python reimplementation of **SEANCE 1.2.0** (Sentiment Analysis and Cognition Engine), reaching **1,096–1,724 docs/s** (114×–179× faster than original SEANCE 1.2.0) while preserving **100% byte-for-byte parity** in `--mode legacy`.
 
 ## Attribution & License
 
@@ -12,10 +12,12 @@ If you use this tool in academic work, please cite the original SEANCE paper:
 
 Licensed under **CC BY-NC-SA 4.0** (Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International), matching SEANCE 1.2.0.
 
-## Modes
+## Key Features
 
 - **Legacy mode (default, `--mode legacy`)**: Reproduces SEANCE 1.2.0 output byte-for-byte on the 8 lexicon families (GALC, EmoLex/NRC, ANEW, SenticNet, VADER, Hu-Liu, General Inquirer, Lasswell) across All Words and Negation-Controlled (`_neg_3`) variants (498 columns).
-- **Corrected mode (`--mode corrected`, opt-in)**: Fixes documented SEANCE 1.2.0 bugs (SenticNet n-gram off-by-one and stale-word bug, sentence-aware negation window, unified negator list, and RFC 4180 CSV quoting) without altering legacy mode. Supports `--diff-report` to summarize differences against legacy output.
+- **Corrected mode (`--mode corrected`, opt-in)**: Fixes SenticNet n-gram off-by-one and end-of-document cascades, sentence-aware negation boundaries, unified `n't` negator handling, Hu-Liu `_neg_3` slice denominator, and RFC 4180 CSV quoting. Supports `--diff-report` to quantify changes against legacy mode.
+- **Scale & compact outputs**: Up to 6-worker multiprocessing (`--workers 6`), direct `.csv`/`.tsv`/`.parquet`/`.jsonl` table inputs (`--text-col`, `--id-col`), `--families` subsetting, `--no-neg3`, `--with-coverage`, and ZSTD `--format parquet --float32` (20× smaller than CSV).
+- **Opt-in modern addons (offline / local-only)**: `--addons afinn,ddr,zeroshot` and `--custom-vad <tsv_path>` (for Warriner et al. 2013 or NRC-VAD v2.1 norms). HuggingFace models load strictly with `local_files_only=True`.
 
 ## Scope Note (POS Slices & Components C1–C20)
 
@@ -24,6 +26,15 @@ POS-filtered slices (`_nouns`, `_verbs`, `_adjectives`, `_adverbs` and their `_n
 ## Usage
 
 ```bash
-python -I -X utf8 -m seance_fast <input_dir> <output.csv>
-python -I -X utf8 -m seance_fast <input_dir> <output.csv> --mode corrected --diff-report diff.txt
+# Byte-exact legacy mode on a directory of .txt files
+python -X utf8 -m seance_fast <input_dir> <output.csv>
+
+# Multi-core Parquet input -> compact float32 ZSTD Parquet output
+python -X utf8 -m seance_fast corpus.parquet out.parquet --workers 6 --float32
+
+# Corrected mode with coverage counts and legacy-vs-corrected diff report
+python -X utf8 -m seance_fast <input_dir> out_corr.csv --mode corrected --workers 6 --with-coverage --diff-report diff.txt
+
+# Subset of families + AFINN + custom VAD lexicon
+python -X utf8 -m seance_fast corpus.csv out.parquet --families vader,huliu,anew --no-neg3 --addons afinn --custom-vad warriner.tsv
 ```
