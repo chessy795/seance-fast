@@ -60,11 +60,26 @@ def test_ui_health_inspect_and_batch_job(tmp_path: Path) -> None:
                 "addons": ["afinn"],
             },
         )
+        assert inspected["empty_input"] is False
         assert inspected["nwords"] == 13
         assert inspected["n_changed"] > 0
+        assert inspected["top_diff"] is not None
+        toks = {t["token"]: t for t in inspected["token_annotations"]}
+        assert toks["wonderful"]["negated_legacy"] is True
+        assert toks["wonderful"]["negated_corrected"] is False
+        assert toks["bad"]["negated_legacy"] is True
+        assert toks["bad"]["negated_corrected"] is True
         diff_names = {d["feature"] for d in inspected["diffs"]}
         assert "polarity" in diff_names
         assert any("hu_liu_" in name for name in diff_names)
+
+        empty_res = _http_json(
+            f"{base}/api/inspect",
+            {"text": "   ", "families": ["vader"], "include_neg3": False},
+        )
+        assert empty_res["empty_input"] is True
+        assert empty_res["n_changed"] == 0
+        assert empty_res["token_annotations"] == []
 
         # 4. Batch job creates Parquet + manifest + diff report
         in_dir = tmp_path / "docs"

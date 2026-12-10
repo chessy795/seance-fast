@@ -17,6 +17,11 @@ from . import __version__
 from .engine import (
     DEFAULT_FAMILIES,
     MAX_WORKERS,
+    NEG_SET,
+    NEG_SET_CORRECTED,
+    PUNCTUATION,
+    _SENTENCE_END_CHARS,
+    _SENTENCE_END_STRIP,
     SeanceEngine,
     normalize_families,
     process_corpus,
@@ -85,6 +90,55 @@ def _attribute_defect(col: str) -> str:
     if variant == "_neg_3":
         return "Defects #5 & #7: Sentence-boundary stop & unified n't negator"
     return "Token / normalization difference"
+
+
+def trace_negation_tokens(raw_text: str, limit: int = 160) -> list[dict[str, Any]]:
+    """Trace token-level legacy vs corrected 3-left negation masking for UI display."""
+    annotations: list[dict[str, Any]] = []
+    cooldown_leg = 0
+    for para_idx, para in enumerate(raw_text.lower().split("\n\n")):
+        cooldown_cor = 0
+        for raw_tok in para.split():
+            if not raw_tok:
+                continue
+            ends_sent = raw_tok.rstrip(_SENTENCE_END_STRIP).endswith(_SENTENCE_END_CHARS)
+            if len(raw_tok) == 1 and raw_tok in PUNCTUATION:
+                if ends_sent:
+                    cooldown_cor = 0
+                continue
+            word = raw_tok
+            if word[-1] in PUNCTUATION:
+                word = word[:-1]
+            if word and word[0] in PUNCTUATION:
+                word = word[1:]
+
+            if word in NEG_SET:
+                cooldown_leg = 4
+            neg_leg = cooldown_leg > 0
+            if cooldown_leg > 0:
+                cooldown_leg -= 1
+
+            is_neg_cor = (word in NEG_SET_CORRECTED) or word.endswith("n't")
+            if is_neg_cor:
+                cooldown_cor = 4
+            neg_cor = cooldown_cor > 0
+            if cooldown_cor > 0:
+                cooldown_cor -= 1
+            if ends_sent:
+                cooldown_cor = 0
+
+            if len(annotations) < limit:
+                annotations.append({
+                    "token": word or raw_tok,
+                    "is_negator": (word in NEG_SET) or is_neg_cor,
+                    "negated_legacy": neg_leg,
+                    "negated_corrected": neg_cor,
+                    "sentence_end": ends_sent,
+                    "para_break": False,
+                })
+        if para_idx == 0 and annotations and len(annotations) < limit:
+            annotations[-1]["para_break"] = True
+    return annotations
 
 
 def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -163,11 +217,17 @@ def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 "delta": item["delta"],
             })
 
+    token_annotations = trace_negation_tokens(text) if (text.strip() and include_neg3) else []
+    top_diff = diffs[0] if diffs else None
+
     return {
+        "empty_input": nwords_cor == 0,
         "nwords": nwords_cor,
         "n_features": len(rows),
         "n_changed": len(diffs),
+        "top_diff": top_diff,
         "summary_cards": summary_cards,
+        "token_annotations": token_annotations,
         "diffs": diffs,
         "rows": rows,
     }
