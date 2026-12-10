@@ -10,7 +10,7 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from . import __version__
 from .io_utils import (
@@ -940,6 +940,7 @@ def process_corpus(
     id_col: str | None = None,
     diff_report: str | os.PathLike[str] | None = None,
     manifest_path: str | os.PathLike[str] | None = None,
+    progress_cb: Callable[[int, int], None] | None = None,
 ) -> tuple[int, float]:
     n_workers = min(max(1, workers), MAX_WORKERS)
     out_fmt = infer_output_format(outfile, fmt)
@@ -977,6 +978,9 @@ def process_corpus(
     t0 = time.perf_counter()
 
     def _iter_base_rows():
+        processed = 0
+        if progress_cb is not None:
+            progress_cb(0, n_docs)
         if n_workers <= 1:
             if is_dir:
                 for p in file_paths:
@@ -984,11 +988,17 @@ def process_corpus(
                     with open(p, "r", encoding="utf-8", errors="ignore") as f:
                         raw_text = f.read()
                     nwords, vals = engine.score_text(raw_text)
+                    processed += 1
+                    if progress_cb is not None and (processed % 16 == 0 or processed == n_docs):
+                        progress_cb(processed, n_docs)
                     yield fname, nwords, vals
             else:
                 assert table_docs is not None
                 for fname, raw_text in table_docs:
                     nwords, vals = engine.score_text(raw_text)
+                    processed += 1
+                    if progress_cb is not None and (processed % 16 == 0 or processed == n_docs):
+                        progress_cb(processed, n_docs)
                     yield fname, nwords, vals
         else:
             chunk_size = max(16, min(128, (n_docs + n_workers * 4 - 1) // (n_workers * 4)))
@@ -1001,12 +1011,18 @@ def process_corpus(
                 if is_dir:
                     batches = _chunked(file_paths, chunk_size)
                     for res_batch in pool.map(_worker_score_file_batch, batches):
+                        processed += len(res_batch)
+                        if progress_cb is not None:
+                            progress_cb(processed, n_docs)
                         for row in res_batch:
                             yield row
                 else:
                     assert table_docs is not None
                     batches = _chunked(table_docs, chunk_size)
                     for res_batch in pool.map(_worker_score_doc_batch, batches):
+                        processed += len(res_batch)
+                        if progress_cb is not None:
+                            progress_cb(processed, n_docs)
                         for row in res_batch:
                             yield row
 

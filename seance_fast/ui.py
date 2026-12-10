@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import sys
 import threading
+import time
 import urllib.parse
 import uuid
 import webbrowser
@@ -29,8 +32,30 @@ from .engine import (
 from .lexicons import LexiconBundle, default_data_dir, load_lexicons
 from .modern_addons import VALID_ADDONS, normalize_addons
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"
-INDEX_HTML_PATH = STATIC_DIR / "index.html"
+
+def _find_index_html() -> Path:
+    candidates = [
+        Path(__file__).resolve().parent / "static" / "index.html",
+    ]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.insert(0, Path(meipass) / "seance_fast" / "static" / "index.html")
+        candidates.insert(1, Path(meipass) / "static" / "index.html")
+    for p in candidates:
+        if p.is_file():
+            return p
+    return candidates[0]
+
+
+INDEX_HTML_PATH = _find_index_html()
+
+_ACTIVE_WEBVIEW_WINDOW: Any = None
+_BROWSE_LOCK = threading.Lock()
+
+
+def set_webview_window(window: Any) -> None:
+    global _ACTIVE_WEBVIEW_WINDOW
+    _ACTIVE_WEBVIEW_WINDOW = window
 
 _LEXICON_CACHE_LOCK = threading.Lock()
 _LEXICON_CACHE: dict[str, LexiconBundle] = {}
@@ -173,6 +198,7 @@ def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
     names = eng_leg.header[2:]
     rows: list[dict[str, Any]] = []
     diffs: list[dict[str, Any]] = []
+    coverage_diffs: list[dict[str, Any]] = []
     by_name: dict[str, dict[str, Any]] = {}
 
     for col, a, b in zip(names, vals_leg, vals_cor):
@@ -180,6 +206,7 @@ def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
         fa = float(a) if isinstance(a, (int, float)) else 0.0
         fb = float(b) if isinstance(b, (int, float)) else 0.0
         delta = fb - fa
+        is_hit = col.endswith("_hits") or "_hits_" in col
         entry = {
             "feature": col,
             "family": fam,
@@ -187,20 +214,25 @@ def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
             "legacy": fa,
             "corrected": fb,
             "delta": delta,
+            "is_coverage": is_hit,
         }
         rows.append(entry)
         by_name[col] = entry
         if abs(delta) > 1e-12:
-            diffs.append({**entry, "abs_delta": abs(delta), "cause": _attribute_defect(col)})
+            diff_item = {**entry, "abs_delta": abs(delta), "cause": _attribute_defect(col)}
+            if is_hit:
+                coverage_diffs.append(diff_item)
+            else:
+                diffs.append(diff_item)
 
     diffs.sort(key=lambda r: r["abs_delta"], reverse=True)
+    coverage_diffs.sort(key=lambda r: r["abs_delta"], reverse=True)
 
     summary_keys = [
         ("vader_compound", "VADER Compound"),
         ("polarity", "SenticNet Polarity"),
         ("pleasantness", "SenticNet Pleasantness"),
         ("hu_liu_pos_nwords", "Hu-Liu Pos / Words"),
-        ("hu_liu_neg_nwords", "Hu-Liu Neg / Words"),
         ("Valence", "ANEW Valence"),
     ]
     summary_cards: list[dict[str, Any]] = [
@@ -218,19 +250,98 @@ def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
             })
 
     token_annotations = trace_negation_tokens(text) if (text.strip() and include_neg3) else []
-    top_diff = diffs[0] if diffs else None
+    top_diff = diffs[0] if diffs else (coverage_diffs[0] if coverage_diffs else None)
 
     return {
         "empty_input": nwords_cor == 0,
         "nwords": nwords_cor,
         "n_features": len(rows),
         "n_changed": len(diffs),
+        "n_coverage_changed": len(coverage_diffs),
         "top_diff": top_diff,
-        "summary_cards": summary_cards,
+        "summary_cards": summary_cards[:6],
         "token_annotations": token_annotations,
         "diffs": diffs,
+        "coverage_diffs": coverage_diffs,
         "rows": rows,
     }
+
+
+def _browse_os_dialog(kind: str, default_ext: str = ".parquet") -> str:
+    with _BROWSE_LOCK:
+        win = _ACTIVE_WEBVIEW_WINDOW
+        if win is not None:
+            import webview
+
+            if kind == "dir":
+                res = win.create_file_dialog(webview.FOLDER_DIALOG)
+                return res[0] if res else ""
+            if kind == "save":
+                ftypes = ("Parquet (*.parquet)", "Gzipped CSV (*.csv.gz)", "CSV (*.csv)")
+                res = win.create_file_dialog(
+                    webview.SAVE_DIALOG,
+                    save_filename=f"seance_results{default_ext}",
+                    file_types=ftypes,
+                )
+                return res if isinstance(res, str) else (res[0] if res else "")
+            ftypes = (
+                ("VAD TSV (*.tsv;*.txt;*.csv)",)
+                if kind == "vad"
+                else ("Corpus tables (*.parquet;*.csv;*.tsv;*.jsonl)", "All files (*.*)")
+            )
+            res = win.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=ftypes)
+            return res[0] if res else ""
+
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except Exception:
+            pass
+        try:
+            if kind == "dir":
+                return filedialog.askdirectory(parent=root, title="Select Input Corpus Folder") or ""
+            if kind == "save":
+                return (
+                    filedialog.asksaveasfilename(
+                        parent=root,
+                        title="Choose Output Results File",
+                        defaultextension=default_ext,
+                        initialfile=f"seance_results{default_ext}",
+                        filetypes=[
+                            ("ZSTD Parquet", "*.parquet"),
+                            ("Gzipped CSV", "*.csv.gz"),
+                            ("CSV", "*.csv"),
+                            ("All files", "*.*"),
+                        ],
+                    )
+                    or ""
+                )
+            if kind == "vad":
+                return (
+                    filedialog.askopenfilename(
+                        parent=root,
+                        title="Select Custom VAD Lexicon (.tsv)",
+                        filetypes=[("TSV files", "*.tsv *.txt *.csv"), ("All files", "*.*")],
+                    )
+                    or ""
+                )
+            return (
+                filedialog.askopenfilename(
+                    parent=root,
+                    title="Select Corpus Table",
+                    filetypes=[
+                        ("Supported tables", "*.parquet *.csv *.tsv *.jsonl"),
+                        ("All files", "*.*"),
+                    ],
+                )
+                or ""
+            )
+        finally:
+            root.destroy()
 
 
 def _is_inside_original(path: Path) -> bool:
@@ -239,6 +350,20 @@ def _is_inside_original(path: Path) -> bool:
 
 
 def _run_batch_job(job_id: str, params: dict[str, Any]) -> None:
+    t_start = time.perf_counter()
+
+    def _on_progress(done: int, total: int) -> None:
+        dt_now = max(time.perf_counter() - t_start, 1e-6)
+        pct = round(100.0 * done / total, 1) if total > 0 else 100.0
+        with _JOBS_LOCK:
+            if job_id in _JOBS:
+                _JOBS[job_id].update({
+                    "processed_docs": done,
+                    "total_docs": total,
+                    "pct": pct,
+                    "live_docs_per_sec": round(done / dt_now, 1),
+                })
+
     try:
         n_docs, dt = process_corpus(
             params["input_path"],
@@ -252,10 +377,12 @@ def _run_batch_job(job_id: str, params: dict[str, Any]) -> None:
             include_neg3=params["include_neg3"],
             with_coverage=params["with_coverage"],
             addons=params["addons"],
+            custom_vad_path=params["custom_vad_path"],
             text_col=params["text_col"],
             id_col=params["id_col"],
             diff_report=params["diff_report"],
             manifest_path=params["manifest_path"],
+            progress_cb=_on_progress,
         )
         out_p = Path(params["outfile"])
         out_bytes = out_p.stat().st_size if out_p.is_file() else 0
@@ -266,6 +393,9 @@ def _run_batch_job(job_id: str, params: dict[str, Any]) -> None:
         with _JOBS_LOCK:
             _JOBS[job_id].update({
                 "status": "done",
+                "processed_docs": n_docs,
+                "total_docs": n_docs,
+                "pct": 100.0,
                 "n_docs": n_docs,
                 "elapsed_seconds": round(dt, 4),
                 "docs_per_sec": round((n_docs / dt) if dt > 0 else 0.0, 2),
@@ -318,6 +448,7 @@ def start_batch_job(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         _JOBS[job_id] = {"job_id": job_id, "status": "running", "outfile": str(out_p)}
 
     out_p.parent.mkdir(parents=True, exist_ok=True)
+    custom_vad_raw = str(payload.get("custom_vad_path") or "").strip() or None
     params = {
         "input_path": in_p,
         "outfile": out_p,
@@ -330,6 +461,7 @@ def start_batch_job(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         "include_neg3": include_neg3,
         "with_coverage": with_coverage,
         "addons": norm_addons or None,
+        "custom_vad_path": custom_vad_raw,
         "text_col": payload.get("text_col") or None,
         "id_col": payload.get("id_col") or None,
         "diff_report": diff_report,
@@ -381,22 +513,25 @@ class SeanceRequestHandler(BaseHTTPRequestHandler):
             return
 
         if route == "/api/health":
-            dd = default_data_dir()
+            dd_str = ""
             lex_ready = False
             try:
+                dd = default_data_dir()
+                dd_str = str(dd)
                 lex_ready = (dd / "inquirerbasic.txt").is_file()
-            except OSError:
+            except Exception:
                 lex_ready = False
             self._send_json(
                 HTTPStatus.OK,
                 {
                     "status": "ok",
                     "version": __version__,
-                    "default_data_dir": str(dd),
+                    "default_data_dir": dd_str,
                     "lexicons_ready": lex_ready,
                     "max_workers": MAX_WORKERS,
                     "families": list(DEFAULT_FAMILIES),
                     "addons": list(VALID_ADDONS),
+                    "desktop_mode": _ACTIVE_WEBVIEW_WINDOW is not None,
                 },
             )
             return
@@ -433,6 +568,31 @@ class SeanceRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
 
+        if route == "/api/browse":
+            try:
+                kind = str(payload.get("kind") or "dir")
+                default_ext = str(payload.get("default_ext") or ".parquet")
+                chosen = _browse_os_dialog(kind, default_ext=default_ext)
+                self._send_json(HTTPStatus.OK, {"path": chosen})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if route == "/api/open-folder":
+            try:
+                raw_path = str(payload.get("path") or "").strip()
+                p = Path(raw_path)
+                target = p if p.is_dir() else p.parent
+                if not target.is_dir():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Folder not found: {target}"})
+                    return
+                if hasattr(os, "startfile"):
+                    os.startfile(str(target))
+                self._send_json(HTTPStatus.OK, {"opened": str(target)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
         if route == "/api/jobs":
             try:
                 status, body = start_batch_job(payload)
@@ -463,7 +623,7 @@ def main(argv: list[str] | None = None) -> int:
     server = create_server(host="127.0.0.1", port=args.port)
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/"
-    print(f"SEANCE 2.0 offline UI listening at {url} (Ctrl+C to stop)")
+    print(f"SEANCE 2.0 offline UI listening at {url} (Ctrl+C to stop)", flush=True)
     if not args.no_open:
         webbrowser.open(url)
     try:

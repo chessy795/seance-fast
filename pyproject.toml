@@ -14,6 +14,7 @@ dependencies = []
 [project.scripts]
 seance-fast = "seance_fast.cli:main"
 seance-fast-ui = "seance_fast.ui:main"
+seance-fast-desktop = "seance_fast.desktop:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 
 def default_data_dir() -> Path:
-    """Locate original/data_files relative to this package or CWD."""
+    """Locate original/data_files relative to this package, executable, or CWD."""
     pkg_root = Path(__file__).resolve().parent.parent
     candidates = [
         pkg_root.parent / "original" / "data_files",
@@ -16,6 +17,14 @@ def default_data_dir() -> Path:
         Path("original/data_files"),
         Path("data_files"),
     ]
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        candidates.extend([
+            exe_dir / "data_files",
+            exe_dir / "original" / "data_files",
+            exe_dir.parent / "original" / "data_files",
+            exe_dir.parent.parent / "original" / "data_files",
+        ])
     for cand in candidates:
         if cand.is_dir() and (cand / "affective_list.txt").is_file():
             return cand

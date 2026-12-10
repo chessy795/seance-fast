@@ -3,36 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SEANCE 2.0 — Psycholinguistic Scoring Workbench</title>
+<title>SEANCE 2.0 — Sentiment Analysis and Cognition Engine</title>
 <style>
   :root {
-    --bg: #f7f5f0;
+    --bg: #f6f3ec;
     --surface: #ffffff;
-    --surface-alt: #efece4;
-    --ink: #19222c;
-    --muted: #586474;
-    --border: #dcd6ca;
-    --accent: #175956;
-    --accent-soft: #e3efee;
-    --alert: #b94e28;
-    --alert-soft: #fcece6;
-    --ok: #256847;
+    --surface-alt: #efeae0;
+    --ink: #1a222d;
+    --muted: #5b6675;
+    --border: #dcd4c6;
+    --brand: #d95b16;
+    --brand-hover: #be4d10;
+    --brand-soft: #fdeee4;
+    --teal: #175956;
+    --teal-soft: #e3efee;
+    --alert: #b94322;
+    --alert-soft: #fceae5;
+    --ok: #216644;
     --ok-soft: #e6f3ec;
-    --shadow: 0 1px 3px rgba(25, 34, 44, 0.06);
+    --shadow: 0 2px 6px rgba(26, 34, 45, 0.06);
   }
   [data-theme="dark"] {
-    --bg: #12161c;
+    --bg: #13171d;
     --surface: #1b212a;
     --surface-alt: #242c37;
     --ink: #e8edf3;
     --muted: #9aa7b8;
-    --border: #2f3947;
-    --accent: #4fb5b0;
-    --accent-soft: #183637;
-    --alert: #e98761;
-    --alert-soft: #3b241d;
+    --border: #303a48;
+    --brand: #f07632;
+    --brand-hover: #ff8847;
+    --brand-soft: #382217;
+    --teal: #4fb5b0;
+    --teal-soft: #173536;
+    --alert: #eb7e5a;
+    --alert-soft: #3b221b;
     --ok: #5bc28c;
-    --ok-soft: #1b3428;
+    --ok-soft: #1a3326;
     --shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
   }
   * { box-sizing: border-box; }
@@ -41,22 +47,26 @@
     background: var(--bg);
     color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.5;
+    line-height: 1.45;
   }
   .wrap {
-    max-width: 1180px;
+    max-width: 1220px;
     margin: 0 auto;
-    padding: 20px 24px 44px;
+    padding: 16px 22px 28px;
   }
   header.topbar {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 18px;
+    gap: 14px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--brand);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
   }
   .brand {
     display: flex;
@@ -67,113 +77,342 @@
     width: 40px;
     height: 40px;
     border-radius: 9px;
-    background: var(--accent);
+    background: var(--brand);
     color: #fff;
     display: grid;
     place-items: center;
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: -0.02em;
     flex-shrink: 0;
   }
   .brand h1 {
     margin: 0;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 1.4rem;
+    font-size: 1.24rem;
     font-weight: 700;
     letter-spacing: -0.01em;
   }
+  .brand h1 em {
+    font-style: italic;
+    color: var(--brand);
+    font-weight: 700;
+  }
   .brand p {
     margin: 2px 0 0;
-    font-size: 0.85rem;
+    font-size: 0.81rem;
     color: var(--muted);
   }
-  .top-actions {
+  .top-center {
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    gap: 6px;
+    background: var(--surface-alt);
+    padding: 4px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+  .nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nav-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.79rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    padding: 5px 11px;
+    padding: 5px 10px;
     border-radius: 999px;
     border: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--surface-alt);
     color: var(--muted);
+    white-space: nowrap;
   }
-  .pill.ok {
-    background: var(--ok-soft);
-    color: var(--ok);
-    border-color: transparent;
-  }
-  .pill.alert {
-    background: var(--alert-soft);
-    color: var(--alert);
-    border-color: transparent;
-  }
-  button.icon-btn {
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .pill.alert { background: var(--alert-soft); color: var(--alert); border-color: transparent; }
+  .pill.brand { background: var(--brand-soft); color: var(--brand); border-color: transparent; }
+  button.btn-sec {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
     background: var(--surface);
     color: var(--ink);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 12px;
-    font-size: 0.85rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  button.icon-btn:hover { border-color: var(--accent); }
-  nav.tabs {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 18px;
-  }
-  .tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 9px 16px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--muted);
-    font-size: 0.92rem;
+    font-size: 0.84rem;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
   }
-  .tab-btn.active {
-    background: var(--accent);
-    color: #fff;
-    border-color: var(--accent);
-  }
+  button.btn-sec:hover { border-color: var(--brand); color: var(--brand); }
   .panel { display: none; }
   .panel.active { display: block; }
-  .card {
+
+  /* Two-column Desktop Studio Grid for Batch Processing */
+  .studio-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.95fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 920px) {
+    .studio-grid { grid-template-columns: 1fr; }
+  }
+  .section-box {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 18px 20px;
-    margin-bottom: 16px;
+    padding: 15px 17px;
+    margin-bottom: 14px;
     box-shadow: var(--shadow);
   }
-  .card-header {
+  .section-box:last-child { margin-bottom: 0; }
+  .box-head {
     display: flex;
-    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
+    gap: 10px;
+    margin-bottom: 11px;
   }
-  .card-title {
+  .box-title {
     margin: 0;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 1.08rem;
+    font-size: 1.0rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .box-step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--brand-soft);
+    color: var(--brand);
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-right: 7px;
+  }
+  .mini-actions {
+    display: flex;
+    gap: 6px;
+  }
+  button.mini-btn {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button.mini-btn:hover { border-color: var(--brand); color: var(--brand); }
+  .indices-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 640px) {
+    .indices-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  label.tile {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+  }
+  label.tile input { margin: 0; accent-color: var(--brand); }
+  label.tile.disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+  }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: var(--surface-alt);
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  .seg-btn {
+    padding: 7px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.83rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .seg-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .row-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .field label {
+    display: block;
+    font-size: 0.79rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  input[type="text"], textarea, select {
+    width: 100%;
+    padding: 8px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.87rem;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--brand);
+    cursor: pointer;
+  }
+  .path-picker {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .path-picker input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.81rem; }
+  .browse-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cta-btn {
+    width: 100%;
+    min-height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    background: var(--brand);
+    color: #fff;
+    border: none;
+    border-radius: 9px;
+    padding: 11px 20px;
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(217, 91, 22, 0.28);
+  }
+  .cta-btn:hover { background: var(--brand-hover); }
+  .cta-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .teal-btn {
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    background: var(--teal);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 0.89rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .teal-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .status-panel {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+    margin: 9px 0;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--brand);
+    transition: width 160ms ease-out;
+  }
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .tele-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+  .tele-lbl {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .tele-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-top: 2px;
   }
   .preset-row {
     display: flex;
@@ -182,9 +421,9 @@
     margin-bottom: 10px;
   }
   .preset-btn {
-    min-height: 34px;
-    font-size: 0.81rem;
-    font-weight: 500;
+    min-height: 32px;
+    font-size: 0.8rem;
+    font-weight: 600;
     padding: 5px 11px;
     border-radius: 6px;
     border: 1px solid var(--border);
@@ -192,336 +431,149 @@
     color: var(--ink);
     cursor: pointer;
   }
-  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
   .preset-btn.active {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
   }
-  textarea, input[type="text"], input[type="number"], select {
-    width: 100%;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--ink);
-    font-family: inherit;
-    font-size: 0.93rem;
-  }
-  textarea { min-height: 92px; resize: vertical; line-height: 1.55; }
-  .action-bar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-top: 12px;
-  }
-  details.disclosure {
-    flex: 1 1 320px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface-alt);
-    padding: 8px 12px;
-  }
-  details.disclosure summary {
-    cursor: pointer;
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: var(--ink);
-    list-style: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  details.disclosure summary::-webkit-details-marker { display: none; }
-  .disclosure-body {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .chip-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  label.chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 0.81rem;
-    padding: 4px 9px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    cursor: pointer;
-    user-select: none;
-  }
-  label.chip input { margin: 0; accent-color: var(--accent); }
-  .primary-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 40px;
-    background: var(--accent);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 20px;
-    font-size: 0.92rem;
-    font-weight: 600;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-  .primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .verdict-banner {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    padding: 12px 16px;
+    padding: 11px 15px;
     border-radius: 9px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
     border: 1px solid var(--border);
     background: var(--surface);
   }
-  .verdict-banner.has-diff {
-    border-color: var(--alert);
-    background: var(--alert-soft);
-  }
-  .verdict-banner.clean {
-    border-color: var(--ok);
-    background: var(--ok-soft);
-  }
-  .verdict-title {
-    font-weight: 700;
-    font-size: 0.95rem;
-  }
-  .verdict-sub {
-    font-size: 0.84rem;
-    color: var(--muted);
-    margin-top: 2px;
-  }
+  .verdict-banner.has-diff { border-color: var(--alert); background: var(--alert-soft); }
+  .verdict-banner.clean { border-color: var(--ok); background: var(--ok-soft); }
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 960px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   .kpi-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 12px 14px;
+    border-radius: 8px;
+    padding: 10px 12px;
     box-shadow: var(--shadow);
   }
   .kpi-label {
-    font-size: 0.75rem;
+    font-size: 0.71rem;
     color: var(--muted);
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
   }
   .kpi-val {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     font-weight: 700;
-    margin-top: 4px;
+    margin-top: 3px;
   }
   .kpi-sub {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 0.77rem;
+    font-size: 0.74rem;
     color: var(--muted);
-    margin-top: 3px;
+    margin-top: 2px;
   }
   .delta-badge {
     display: inline-block;
-    padding: 1px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 600;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   .delta-changed { background: var(--alert-soft); color: var(--alert); }
   .delta-same { background: var(--surface-alt); color: var(--muted); }
-  .token-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    font-size: 0.78rem;
-    color: var(--muted);
-  }
-  .legend-dot {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    margin-right: 4px;
-    vertical-align: middle;
-  }
-  .token-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-  }
+  .token-strip { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
   .tok {
     display: inline-block;
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.84rem;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 0.82rem;
     border: 1px solid var(--border);
     background: var(--surface-alt);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  .tok.cue {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 700;
-  }
-  .tok.bleed {
-    border-color: var(--alert);
-    background: var(--alert-soft);
-    color: var(--alert);
-    text-decoration: line-through;
-    font-weight: 600;
-  }
-  .tok.both-neg {
-    opacity: 0.62;
-    text-decoration: line-through;
-  }
-  .tok-sep {
-    color: var(--muted);
-    font-weight: 700;
-    padding: 0 2px;
-  }
-  .delta-bar-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    justify-content: flex-end;
-    width: 100%;
-  }
-  .delta-track {
-    width: 68px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--surface-alt);
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-  .delta-fill {
-    height: 100%;
-    background: var(--alert);
-    border-radius: 999px;
-  }
+  .tok.cue { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 700; }
+  .tok.bleed { border-color: var(--alert); background: var(--alert-soft); color: var(--alert); text-decoration: line-through; font-weight: 600; }
+  .tok.both-neg { opacity: 0.58; text-decoration: line-through; }
+  .tok-sep { color: var(--muted); font-weight: 700; padding: 0 2px; }
   .table-wrap {
-    max-height: 330px;
+    max-height: 290px;
     overflow: auto;
     border: 1px solid var(--border);
     border-radius: 8px;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-  }
-  th, td {
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-  }
-  th {
-    position: sticky;
-    top: 0;
-    background: var(--surface-alt);
-    font-weight: 600;
-    z-index: 1;
-  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { position: sticky; top: 0; background: var(--surface-alt); font-weight: 600; z-index: 1; }
   td.num, th.num {
     text-align: right;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
-  .form-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 14px;
-  }
-  .field label {
-    display: block;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--muted);
-    margin-bottom: 5px;
-  }
-  .filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  .filter-bar input { max-width: 280px; }
-  .filter-bar select { max-width: 190px; }
+  .delta-bar-wrap { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; width: 100%; }
+  .delta-track { width: 64px; height: 7px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; flex-shrink: 0; }
+  .delta-fill { height: 100%; background: var(--alert); border-radius: 999px; }
   pre.report-box {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-    font-size: 0.8rem;
+    border-radius: 7px;
+    padding: 10px;
+    font-size: 0.77rem;
     overflow-x: auto;
+    max-height: 170px;
     margin: 10px 0 0;
   }
-  .status-msg {
-    font-size: 0.85rem;
-    color: var(--muted);
+  details.disclosure {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    padding: 7px 11px;
   }
+  details.disclosure summary {
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 600;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  details.disclosure summary::-webkit-details-marker { display: none; }
+  .disclosure-body { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .status-msg { font-size: 0.83rem; color: var(--muted); }
   .status-msg.err { color: var(--alert); font-weight: 600; }
-  .skeleton {
-    height: 76px;
-    border-radius: 9px;
-    background: linear-gradient(90deg, var(--surface-alt) 25%, var(--bg) 50%, var(--surface-alt) 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.1s infinite linear;
-  }
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
-  @keyframes hitstop {
-    0% { transform: scale(1); }
-    40% { transform: scale(0.97); }
-    100% { transform: scale(1); }
-  }
-  @keyframes impactFlash {
-    0% { box-shadow: 0 0 0 0 rgba(185, 78, 40, 0.35); }
-    100% { box-shadow: 0 0 0 6px rgba(185, 78, 40, 0); }
-  }
+  @keyframes hitstop { 0% { transform: scale(1); } 40% { transform: scale(0.97); } 100% { transform: scale(1); } }
+  @keyframes impactFlash { 0% { box-shadow: 0 0 0 0 rgba(185, 67, 34, 0.35); } 100% { box-shadow: 0 0 0 6px rgba(185, 67, 34, 0); } }
   .hitstop { animation: hitstop 150ms steps(2, end); }
   .impact { animation: impactFlash 240ms ease-out; }
   @media (prefers-reduced-motion: reduce) {
-    .skeleton, .hitstop, .impact { animation: none !important; }
+    .hitstop, .impact, .progress-fill { animation: none !important; transition: none !important; }
   }
   footer.foot {
-    margin-top: 28px;
-    padding-top: 14px;
+    margin-top: 18px;
+    padding-top: 10px;
     border-top: 1px solid var(--border);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     color: var(--muted);
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
 </style>
 </head>
@@ -529,51 +581,163 @@
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-      </div>
+      <div class="brand-mark" aria-hidden="true">S2</div>
       <div>
-        <h1>SEANCE 2.0 Workbench</h1>
-        <p>Dual-mode legacy parity &amp; bug-corrected psycholinguistic engine (Offline on 127.0.0.1)</p>
+        <h1><em>SE</em>ntiment <em>AN</em>alysis and <em>C</em>ognition <em>E</em>ngine 2.0</h1>
+        <p>Crossley, Kyle, &amp; McNamara (2017) · Modern Desktop Studio &amp; Bug-Audited Engine</p>
       </div>
     </div>
-    <div class="top-actions">
-      <span id="healthPill" class="pill">Checking local engine...</span>
-      <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="5"/>
-          <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-        </svg>
-        <span>Theme</span>
+    <div class="top-center" role="tablist">
+      <button class="nav-btn active" data-tab="batch" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        Batch Processing
+      </button>
+      <button class="nav-btn" data-tab="inspector" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Live Bug Inspector
+      </button>
+    </div>
+    <div class="top-right">
+      <span id="healthPill" class="pill">Checking lexicons...</span>
+      <button id="themeToggle" class="btn-sec" type="button" aria-label="Toggle theme">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
+        Theme
       </button>
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab="inspector" type="button">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-      </svg>
-      Live Text Inspector
-    </button>
-    <button class="tab-btn" data-tab="batch" type="button">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-        <polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
-      </svg>
-      Batch Corpus Runner
-    </button>
-  </nav>
+  <!-- VIEW 1: BATCH PROCESSING STUDIO (DEFAULT DESKTOP VIEW) -->
+  <section id="tab-batch" class="panel active">
+    <div class="studio-grid">
+      <div>
+        <div class="section-box">
+          <div class="box-head">
+            <h2 class="box-title"><span class="box-step">1</span>Indices (Lexicon Databases)</h2>
+            <div class="mini-actions">
+              <button id="selectAllIdx" class="mini-btn" type="button">Select All</button>
+              <button id="selectNoneIdx" class="mini-btn" type="button">Select None</button>
+            </div>
+          </div>
+          <div id="batchFamilies" class="indices-grid"></div>
+        </div>
 
-  <section id="tab-inspector" class="panel active">
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">Diagnostic Text Input</h2>
+        <div class="section-box">
+          <div class="box-head">
+            <h2 class="box-title"><span class="box-step">2</span>Words to Analyze, Negation &amp; POS</h2>
+            <span class="pill brand">498 Lexicon Indices Active</span>
+          </div>
+          <div class="chip-row" style="margin-bottom: 10px;">
+            <label class="tile"><input type="checkbox" checked disabled> All Words</label>
+            <label class="tile"><input type="checkbox" id="batchNeg3" checked> Negation (_neg_3)</label>
+            <label class="tile"><input type="checkbox" id="batchCov"> Coverage Hit Counts</label>
+          </div>
+          <div class="chip-row">
+            <label class="tile disabled"><input type="checkbox" disabled> Nouns</label>
+            <label class="tile disabled"><input type="checkbox" disabled> Verbs</label>
+            <label class="tile disabled"><input type="checkbox" disabled> Adjectives</label>
+            <label class="tile disabled"><input type="checkbox" disabled> Adverbs</label>
+            <label class="tile disabled"><input type="checkbox" disabled> Components (C1–C20 · spaCy 2.x)</label>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="box-head">
+            <h2 class="box-title"><span class="box-step">3</span>Scoring Engine, Output &amp; Modern Addons</h2>
+            <span id="workerBadge" class="pill ok">6 CPU Workers</span>
+          </div>
+          <div class="segmented" id="modeSeg">
+            <button type="button" class="seg-btn active" data-mode="corrected">Corrected 2.0 (Bug-Fixed)</button>
+            <button type="button" class="seg-btn" data-mode="legacy">Legacy 1.2.0 (Byte-Exact)</button>
+          </div>
+          <div class="segmented seg-3" id="fmtSeg">
+            <button type="button" class="seg-btn active" data-fmt="parquet">Parquet (20× smaller)</button>
+            <button type="button" class="seg-btn" data-fmt="csv.gz">CSV.gz (10× smaller)</button>
+            <button type="button" class="seg-btn" data-fmt="csv">Legacy CSV</button>
+          </div>
+          <div class="row-split">
+            <div class="field">
+              <label for="batchWorkers">CPU Worker Processes (<span id="workerLabel">6</span>)</label>
+              <input id="batchWorkers" type="range" min="1" max="6" value="6">
+            </div>
+            <div class="field">
+              <label for="batchTextCol">Table Text Column (if Parquet/CSV)</label>
+              <input id="batchTextCol" type="text" placeholder="Auto (text, body, content)">
+            </div>
+          </div>
+          <div class="chip-row" style="margin-bottom: 10px;">
+            <label class="tile"><input type="checkbox" id="batchFloat32" checked> float32 Parquet</label>
+            <label class="tile"><input type="checkbox" id="batchAfinn"> AFINN-165</label>
+            <label class="tile"><input type="checkbox" id="batchManifest" checked> JSON SHA-256 Manifest</label>
+            <label class="tile"><input type="checkbox" id="batchDiff"> Legacy Diff Report</label>
+          </div>
+          <div class="path-picker">
+            <input id="batchCustomVad" type="text" placeholder="Optional Custom VAD lexicon (.tsv — e.g. Warriner 2013)">
+            <button id="browseVadBtn" class="btn-sec" type="button">Browse VAD...</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-box">
+          <div class="box-head">
+            <h2 class="box-title"><span class="box-step">4</span>Data Input</h2>
+            <span class="status-msg">Folder of .txt files or single table</span>
+          </div>
+          <div class="browse-row">
+            <button id="browseDirBtn" class="btn-sec" type="button">Select Input Folder...</button>
+            <button id="browseTableBtn" class="btn-sec" type="button">Select Table (.parquet/.csv)...</button>
+          </div>
+          <div class="path-picker">
+            <input id="batchInput" type="text" placeholder="Choose folder or paste local path (e.g. corpus_pydoc/n200)">
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="box-head">
+            <h2 class="box-title"><span class="box-step">5</span>Output Filename</h2>
+            <span class="status-msg">Streaming ZSTD Parquet or CSV</span>
+          </div>
+          <div class="browse-row">
+            <button id="browseSaveBtn" class="btn-sec" type="button">Choose Output Filename...</button>
+          </div>
+          <div class="path-picker">
+            <input id="batchOutput" type="text" placeholder="Choose destination (e.g. seance_results.parquet)">
+          </div>
+        </div>
+
+        <div class="section-box">
+          <button id="runBatchBtn" class="cta-btn" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Process Texts
+          </button>
+        </div>
+
+        <div class="section-box">
+          <div class="box-head">
+            <h2 class="box-title">Program Status</h2>
+            <button id="openFolderBtn" class="mini-btn" type="button" style="display: none;">Open Output Folder</button>
+          </div>
+          <div class="status-panel">
+            <div id="batchStatus" class="status-msg">...Waiting for Data to Process</div>
+            <div class="progress-track"><div id="batchProgressBar" class="progress-fill"></div></div>
+            <div id="batchTelemetry" class="telemetry-grid">
+              <div class="tele-card"><div class="tele-lbl">Processed</div><div id="telDocs" class="tele-val">0 docs</div></div>
+              <div class="tele-card"><div class="tele-lbl">Throughput</div><div id="telRate" class="tele-val">— docs/s</div></div>
+              <div class="tele-card"><div class="tele-lbl">Elapsed</div><div id="telTime" class="tele-val">— s</div></div>
+              <div class="tele-card"><div class="tele-lbl">Output File</div><div id="telSize" class="tele-val">—</div></div>
+            </div>
+            <pre id="batchDiffPreview" class="report-box" style="display: none;"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: LIVE BUG INSPECTOR -->
+  <section id="tab-inspector" class="panel">
+    <div class="section-box">
+      <div class="box-head">
+        <h2 class="box-title">Diagnostic Text Inspector</h2>
         <span id="inspectStatus" class="status-msg">Comparing SEANCE 1.2.0 Legacy vs Corrected 2.0</span>
       </div>
       <div class="preset-row">
@@ -581,83 +745,88 @@
         <button class="preset-btn active" type="button" data-preset="negation">Sample 2 · Cross-Sentence Negation Bleed</button>
         <button class="preset-btn" type="button" data-preset="huliu">Sample 3 · Hu-Liu Denominator &amp; Contraction n't</button>
       </div>
-      <textarea id="inspectText" placeholder="Paste any text to inspect legacy vs corrected scores...">The service was not bad. Wonderful kindness made my morning bright, with a little patience and a lot of care.</textarea>
-      <div class="action-bar">
-        <details class="disclosure">
+      <textarea id="inspectText" rows="3">The service was not bad. Wonderful kindness made my morning bright, with a little patience and a lot of care.</textarea>
+      <div class="path-picker" style="justify-content: space-between; margin-top: 10px;">
+        <details class="disclosure" style="flex: 1;">
           <summary>
             <span id="optionsSummary">Lexicon Families &amp; Options · 8 active · _neg_3 + Coverage</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div class="disclosure-body">
-            <div id="inspectFamilies" class="chip-group"></div>
-            <div class="chip-group">
-              <label class="chip"><input type="checkbox" id="inspectNeg3" checked> Include _neg_3 Window</label>
-              <label class="chip"><input type="checkbox" id="inspectCov" checked> Coverage Hit Counts</label>
-              <label class="chip"><input type="checkbox" id="inspectAfinn"> Add AFINN-165</label>
+            <div id="inspectFamilies" class="chip-row"></div>
+            <div class="chip-row">
+              <label class="tile"><input type="checkbox" id="inspectNeg3" checked> Include _neg_3 Window</label>
+              <label class="tile"><input type="checkbox" id="inspectCov" checked> Coverage Hit Counts</label>
+              <label class="tile"><input type="checkbox" id="inspectAfinn"> Add AFINN-165</label>
             </div>
           </div>
         </details>
-        <button id="analyzeBtn" class="primary-btn" type="button">Analyze Text</button>
+        <button id="analyzeBtn" class="teal-btn" type="button">Analyze Text</button>
       </div>
     </div>
 
     <div id="verdictBanner" class="verdict-banner">
       <div>
-        <div id="verdictTitle" class="verdict-title">Running initial diagnostic comparison...</div>
-        <div id="verdictSub" class="verdict-sub">Checking Legacy 1.2.0 parity against Bug-Corrected 2.0</div>
+        <div id="verdictTitle" style="font-weight: 700; font-size: 0.94rem;">Running initial comparison...</div>
+        <div id="verdictSub" class="status-msg">Legacy 1.2.0 vs Bug-Corrected 2.0</div>
       </div>
       <span id="diffBadge" class="pill">...</span>
     </div>
 
-    <div id="kpiGrid" class="kpi-grid">
-      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
-    </div>
+    <div id="kpiGrid" class="kpi-grid"></div>
 
-    <div id="tokenCard" class="card">
-      <div class="card-header">
-        <h2 class="card-title">Negation Scope Visualizer (_neg_3 Window)</h2>
-        <div class="token-legend">
-          <span><span class="legend-dot" style="background: var(--accent);"></span>Negation cue</span>
-          <span><span class="legend-dot" style="background: var(--alert);"></span>Falsely dropped by Legacy 1.2.0 bleed</span>
-          <span><span class="legend-dot" style="background: var(--muted); opacity: 0.6;"></span>Negated in both</span>
+    <div id="tokenCard" class="section-box">
+      <div class="box-head">
+        <h2 class="box-title">Negation Scope Visualizer (_neg_3 Window)</h2>
+        <div class="chip-row" style="font-size: 0.77rem; color: var(--muted);">
+          <span><strong style="color: var(--teal);">Boxed</strong> = Negation cue</span>
+          <span><strong style="color: var(--alert);">Strikethrough</strong> = Dropped ONLY by Legacy 1.2.0 bleed</span>
+          <span>Muted = Negated in both</span>
         </div>
       </div>
       <div id="tokenStrip" class="token-strip"></div>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">Legacy vs Corrected Score Divergences</h2>
-        <span class="status-msg">Sorted by absolute shift magnitude</span>
+    <div class="studio-grid">
+      <div class="section-box">
+        <div class="box-head">
+          <h2 class="box-title">Top Normalized Score Shifts (SVG)</h2>
+          <span class="status-msg">Corrected minus Legacy</span>
+        </div>
+        <div id="shiftSvgChart"></div>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Feature</th>
-              <th class="num">Legacy 1.2.0</th>
-              <th class="num">Corrected 2.0</th>
-              <th class="num">Delta Magnitude</th>
-              <th>Audited Defect Attribution</th>
-            </tr>
-          </thead>
-          <tbody id="diffTableBody">
-            <tr><td colspan="5" class="status-msg">Analyzing sample...</td></tr>
-          </tbody>
-        </table>
+
+      <div class="section-box">
+        <div class="box-head">
+          <h2 class="box-title">Legacy vs Corrected Divergences</h2>
+          <span id="covSummaryPill" class="pill">0 index diffs</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th class="num">Legacy</th>
+                <th class="num">Corrected</th>
+                <th class="num">Delta</th>
+              </tr>
+            </thead>
+            <tbody id="diffTableBody">
+              <tr><td colspan="4" class="status-msg">Analyzing...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">Full Feature Matrix</h2>
+    <div class="section-box">
+      <div class="box-head">
+        <h2 class="box-title">Full Feature Matrix</h2>
         <span id="allCountBadge" class="pill">0 features</span>
       </div>
-      <div class="filter-bar">
-        <input id="featureSearch" type="text" placeholder="Search feature name...">
-        <select id="familyFilter"><option value="all">All families</option></select>
+      <div class="browse-row" style="margin-bottom: 10px;">
+        <input id="featureSearch" type="text" placeholder="Search feature name..." style="max-width: 260px;">
+        <select id="familyFilter" style="max-width: 190px;"><option value="all">All families</option></select>
       </div>
       <div class="table-wrap">
         <table>
@@ -670,94 +839,15 @@
               <th class="num">Corrected</th>
             </tr>
           </thead>
-          <tbody id="allTableBody">
-            <tr><td colspan="5" class="status-msg">Waiting for analysis...</td></tr>
-          </tbody>
+          <tbody id="allTableBody"><tr><td colspan="5" class="status-msg">Waiting...</td></tr></tbody>
         </table>
       </div>
     </div>
   </section>
 
-  <section id="tab-batch" class="panel">
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">Batch Corpus Configuration</h2>
-        <span id="batchStatus" class="status-msg">Ready for .txt directories or Parquet, CSV, TSV, and JSONL tables</span>
-      </div>
-      <div class="form-grid">
-        <div class="field">
-          <label for="batchInput">Input Directory or Table Path</label>
-          <input id="batchInput" type="text" placeholder="corpus_pydoc/n200 or dataset.parquet">
-        </div>
-        <div class="field">
-          <label for="batchOutput">Output File Path</label>
-          <input id="batchOutput" type="text" placeholder="out_seance.parquet">
-        </div>
-        <div class="field">
-          <label for="batchMode">Scoring Mode</label>
-          <select id="batchMode">
-            <option value="corrected" selected>Corrected (Bug-Fixed SEANCE 2.0)</option>
-            <option value="legacy">Legacy (Byte-Exact SEANCE 1.2.0)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="batchFmt">Output Format</label>
-          <select id="batchFmt">
-            <option value="auto" selected>Auto from extension</option>
-            <option value="parquet">Parquet (Streaming ZSTD)</option>
-            <option value="csv.gz">Gzipped CSV (.csv.gz)</option>
-            <option value="csv">CSV</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="batchWorkers">CPU Workers (<span id="workerLabel">6</span> max)</label>
-          <input id="batchWorkers" type="range" min="1" max="6" value="6">
-        </div>
-        <div class="field">
-          <label for="batchTextCol">Table Text Column (optional)</label>
-          <input id="batchTextCol" type="text" placeholder="Auto-detect (text, body, content...)">
-        </div>
-      </div>
-
-      <details class="disclosure" style="margin-top: 14px;">
-        <summary>
-          <span>Lexicon Families, Compression &amp; Provenance Options</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"/>
-          </svg>
-        </summary>
-        <div class="disclosure-body">
-          <div id="batchFamilies" class="chip-group"></div>
-          <div class="chip-group">
-            <label class="chip"><input type="checkbox" id="batchFloat32" checked> float32 Parquet</label>
-            <label class="chip"><input type="checkbox" id="batchNeg3" checked> Include _neg_3</label>
-            <label class="chip"><input type="checkbox" id="batchCov"> Coverage Hit Counts</label>
-            <label class="chip"><input type="checkbox" id="batchAfinn"> AFINN-165</label>
-            <label class="chip"><input type="checkbox" id="batchManifest" checked> Write JSON Provenance Manifest</label>
-            <label class="chip"><input type="checkbox" id="batchDiff"> Write Legacy-vs-Corrected Diff Report</label>
-          </div>
-        </div>
-      </details>
-
-      <div class="action-bar">
-        <span class="status-msg">Outputs stream cleanly in 4,096-row Parquet row groups with SHA-256 verification.</span>
-        <button id="runBatchBtn" class="primary-btn" type="button">Run Batch Job</button>
-      </div>
-    </div>
-
-    <div id="batchResultCard" class="card" style="display: none;">
-      <div class="card-header">
-        <h2 class="card-title">Batch Execution Summary</h2>
-        <span id="batchResultBadge" class="pill ok">Done</span>
-      </div>
-      <div id="batchKpiGrid" class="kpi-grid"></div>
-      <pre id="batchDiffPreview" class="report-box" style="display: none;"></pre>
-    </div>
-  </section>
-
   <footer class="foot">
-    <span>Derivative of SEANCE 1.2.0 · Crossley, Kyle, &amp; McNamara (2017), <em>Behavior Research Methods</em> 49(3), 803–821</span>
-    <span>Licensed CC BY-NC-SA 4.0 · Local offline execution</span>
+    <span>SEANCE 2.0 · Derivative of SEANCE 1.2.0 by Crossley, Kyle, &amp; McNamara (2017), <em>Behavior Research Methods</em> 49(3), 803–821</span>
+    <span>CC BY-NC-SA 4.0 · 100% Local Offline Execution</span>
   </footer>
 </div>
 
@@ -766,10 +856,10 @@ const FAMILIES = [
   ["galc", "GALC"],
   ["emolex", "EmoLex"],
   ["anew", "ANEW"],
-  ["sentic", "SenticNet"],
+  ["sentic", "SENTIC"],
   ["vader", "VADER"],
   ["huliu", "Hu-Liu"],
-  ["gi", "General Inquirer"],
+  ["gi", "GI"],
   ["lasswell", "Lasswell"],
 ];
 
@@ -779,6 +869,8 @@ const PRESETS = {
   huliu: "She didn't enjoy the dull film, though the ending wasn't terrible.",
 };
 
+let batchMode = "corrected";
+let batchFmt = "parquet";
 let lastAllRows = [];
 let inspectGen = 0;
 let batchGen = 0;
@@ -808,12 +900,12 @@ function triggerPulse(el, cls) {
   el.classList.add(cls);
 }
 
-function renderFamilyChips(containerId) {
+function renderFamilyCheckboxes(containerId, clsName) {
   const el = document.getElementById(containerId);
   el.innerHTML = "";
   for (const [id, label] of FAMILIES) {
     const lbl = document.createElement("label");
-    lbl.className = "chip";
+    lbl.className = clsName;
     lbl.innerHTML = `<input type="checkbox" value="${esc(id)}" checked> ${esc(label)}`;
     el.appendChild(lbl);
   }
@@ -821,6 +913,12 @@ function renderFamilyChips(containerId) {
 
 function getCheckedFamilies(containerId) {
   return Array.from(document.querySelectorAll(`#${containerId} input:checked`)).map(i => i.value);
+}
+
+function fmtNum(v) {
+  if (typeof v !== "number" || Number.isNaN(v)) return "0";
+  if (Number.isInteger(v)) return String(v);
+  return v.toFixed(4);
 }
 
 function updateOptionsSummary() {
@@ -832,12 +930,6 @@ function updateOptionsSummary() {
   document.getElementById("optionsSummary").textContent = "Lexicon Families & Options · " + parts.join(" · ");
 }
 
-function fmtNum(v) {
-  if (typeof v !== "number" || Number.isNaN(v)) return "0";
-  if (Number.isInteger(v)) return String(v);
-  return v.toFixed(4);
-}
-
 async function checkHealth() {
   const pill = document.getElementById("healthPill");
   try {
@@ -847,7 +939,7 @@ async function checkHealth() {
       pill.textContent = `v${data.version} · Lexicons Ready`;
       pill.className = "pill ok";
     } else {
-      pill.textContent = `v${data.version} · Lexicons Missing`;
+      pill.textContent = `v${data.version} · Lexicons Not Found`;
       pill.className = "pill alert";
     }
     const sel = document.getElementById("familyFilter");
@@ -862,9 +954,78 @@ async function checkHealth() {
     afOpt.textContent = "AFINN-165";
     sel.appendChild(afOpt);
   } catch (e) {
-    pill.textContent = "Server Unreachable";
+    pill.textContent = "Engine Unreachable";
     pill.className = "pill alert";
   }
+}
+
+async function browsePath(kind, targetInputId) {
+  const ext = batchFmt === "parquet" ? ".parquet" : (batchFmt === "csv.gz" ? ".csv.gz" : ".csv");
+  try {
+    const res = await fetchBounded("/api/browse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, default_ext: ext }),
+    }, 60000);
+    const data = await res.json();
+    if (data.path) {
+      document.getElementById(targetInputId).value = data.path;
+      if ((kind === "dir" || kind === "table") && !document.getElementById("batchOutput").value.trim()) {
+        document.getElementById("batchOutput").value = data.path.replace(/[\\/]+$/, "") + "_seance" + ext;
+      }
+    }
+  } catch (e) {
+    document.getElementById("batchStatus").textContent = "Dialog cancelled or unavailable.";
+  }
+}
+
+function renderTokenStrip(tokens) {
+  const card = document.getElementById("tokenCard");
+  const strip = document.getElementById("tokenStrip");
+  if (!tokens || !tokens.length) {
+    card.style.display = "none";
+    return;
+  }
+  card.style.display = "block";
+  const bleedCount = tokens.filter(t => t.negated_legacy && !t.negated_corrected).length;
+  strip.innerHTML = tokens.map(t => {
+    let cls = "tok";
+    if (t.is_negator) cls += " cue";
+    else if (t.negated_legacy && !t.negated_corrected) cls += " bleed";
+    else if (t.negated_legacy && t.negated_corrected) cls += " both-neg";
+    const sep = t.sentence_end ? `<span class="tok-sep">|</span>` : "";
+    return `<span class="${cls}">${esc(t.token)}</span>${sep}`;
+  }).join("") + (bleedCount > 0 ? `<span class="pill alert" style="margin-left:auto;">${bleedCount} token(s) saved from Legacy bleed</span>` : "");
+}
+
+function renderDivergingSvg(diffs) {
+  const host = document.getElementById("shiftSvgChart");
+  const top = diffs.slice(0, 8);
+  if (!top.length) {
+    host.innerHTML = `<div class="status-msg">Zero score shifts to plot on this text.</div>`;
+    return;
+  }
+  const maxAbs = Math.max(...top.map(d => d.abs_delta), 1e-6);
+  const w = 520, rowH = 30, padL = 165, padR = 72, mid = padL + (w - padL - padR) / 2, halfW = (w - padL - padR) / 2 - 6;
+  const h = top.length * rowH + 16;
+  const rowsSvg = top.map((d, i) => {
+    const y = 8 + i * rowH;
+    const barW = Math.max(3, (d.abs_delta / maxAbs) * halfW);
+    const x = d.delta >= 0 ? mid : (mid - barW);
+    const fill = d.delta >= 0 ? "var(--teal)" : "var(--alert)";
+    const sign = d.delta >= 0 ? "+" : "";
+    return `
+      <text x="${padL - 8}" y="${y + 18}" text-anchor="end" fill="var(--ink)" font-size="11.5" font-family="ui-monospace, Consolas, monospace">${esc(d.feature.slice(0, 22))}</text>
+      <rect x="${x}" y="${y + 6}" width="${barW}" height="15" rx="3" fill="${fill}"></rect>
+      <text x="${w - 4}" y="${y + 18}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="ui-monospace, Consolas, monospace">${sign}${d.delta.toFixed(4)}</text>
+    `;
+  }).join("");
+  host.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Diverging bar chart of top SEANCE score shifts">
+      <line x1="${mid}" y1="4" x2="${mid}" y2="${h - 4}" stroke="var(--border)" stroke-width="1.2"/>
+      ${rowsSvg}
+    </svg>
+  `;
 }
 
 function renderFilteredRows() {
@@ -890,25 +1051,6 @@ function renderFilteredRows() {
       <td class="num">${esc(fmtNum(r.corrected))}</td>
     </tr>
   `).join("");
-}
-
-function renderTokenStrip(tokens) {
-  const card = document.getElementById("tokenCard");
-  const strip = document.getElementById("tokenStrip");
-  if (!tokens || !tokens.length) {
-    card.style.display = "none";
-    return;
-  }
-  card.style.display = "block";
-  const bleedCount = tokens.filter(t => t.negated_legacy && !t.negated_corrected).length;
-  strip.innerHTML = tokens.map(t => {
-    let cls = "tok";
-    if (t.is_negator) cls += " cue";
-    else if (t.negated_legacy && !t.negated_corrected) cls += " bleed";
-    else if (t.negated_legacy && t.negated_corrected) cls += " both-neg";
-    const sep = t.sentence_end ? `<span class="tok-sep">|</span>` : "";
-    return `<span class="${cls}">${esc(t.token)}</span>${sep}`;
-  }).join("") + (bleedCount > 0 ? `<span class="pill alert" style="margin-left:auto;">${bleedCount} token(s) saved from Legacy cross-sentence bleed</span>` : "");
 }
 
 async function runInspect() {
@@ -949,22 +1091,22 @@ async function runInspect() {
     if (data.empty_input) {
       banner.className = "verdict-banner";
       vTitle.textContent = "Empty input text";
-      vSub.textContent = "Enter at least one word to score lexical indices and inspect differences.";
+      vSub.textContent = "Enter at least one word to compare Legacy 1.2.0 and Corrected 2.0.";
       diffBadge.textContent = "0 tokens";
       diffBadge.className = "pill";
     } else if (data.n_changed > 0) {
       banner.className = "verdict-banner has-diff";
       triggerPulse(banner, "impact");
-      vTitle.textContent = `${data.n_changed} of ${data.n_features} indices diverge under Legacy SEANCE 1.2.0`;
+      vTitle.textContent = `${data.n_changed} normalized indices diverge under Legacy SEANCE 1.2.0`;
       vSub.textContent = data.top_diff
-        ? `Largest shift: ${data.top_diff.feature} (${data.top_diff.cause})`
-        : "Legacy scoring bugs altered output values.";
+        ? `Largest normalized shift: ${data.top_diff.feature} (${data.top_diff.cause})`
+        : "Legacy defects altered score values.";
       diffBadge.textContent = `${data.n_changed} changed`;
       diffBadge.className = "pill alert";
     } else {
       banner.className = "verdict-banner clean";
       vTitle.textContent = "Legacy 1.2.0 and Corrected 2.0 match identically";
-      vSub.textContent = `No SenticNet truncation, negation bleed, or slice denominator divergence detected across ${data.n_features} columns.`;
+      vSub.textContent = `Zero normalized score divergence across ${data.n_features} columns.`;
       diffBadge.textContent = "0 changed";
       diffBadge.className = "pill ok";
     }
@@ -986,10 +1128,12 @@ async function runInspect() {
     }).join("");
 
     renderTokenStrip(data.token_annotations || []);
+    renderDivergingSvg(data.diffs || []);
+    document.getElementById("covSummaryPill").textContent = `${data.n_changed} index · ${data.n_coverage_changed} hit-count diffs`;
 
     const diffBody = document.getElementById("diffTableBody");
     if (!data.diffs.length) {
-      diffBody.innerHTML = `<tr><td colspan="5" class="status-msg">Legacy and Corrected modes match identically on this text.</td></tr>`;
+      diffBody.innerHTML = `<tr><td colspan="4" class="status-msg">No normalized score differences detected.</td></tr>`;
     } else {
       const maxAbs = Math.max(...data.diffs.map(d => d.abs_delta), 1e-9);
       diffBody.innerHTML = data.diffs.map(d => {
@@ -1005,7 +1149,6 @@ async function runInspect() {
                 <span class="delta-badge delta-changed">${d.delta >= 0 ? "+" : ""}${esc(fmtNum(d.delta))}</span>
               </div>
             </td>
-            <td>${esc(d.cause)}</td>
           </tr>
         `;
       }).join("");
@@ -1016,7 +1159,7 @@ async function runInspect() {
     status.textContent = `Scored ${data.nwords} tokens across ${data.n_features} columns`;
   } catch (e) {
     if (myGen !== inspectGen) return;
-    status.textContent = e.name === "AbortError" ? "Inspection timed out after 15 s." : e.message;
+    status.textContent = e.name === "AbortError" ? "Inspection timed out." : e.message;
     status.className = "status-msg err";
   } finally {
     if (myGen === inspectGen) btn.disabled = false;
@@ -1027,16 +1170,20 @@ async function runBatch() {
   const myBatchGen = ++batchGen;
   const btn = document.getElementById("runBatchBtn");
   const status = document.getElementById("batchStatus");
+  const bar = document.getElementById("batchProgressBar");
+  const openBtn = document.getElementById("openFolderBtn");
   const families = getCheckedFamilies("batchFamilies");
   if (!families.length) {
-    status.textContent = "Select at least one lexicon family.";
+    status.textContent = "Select at least one index family.";
     status.className = "status-msg err";
     return;
   }
   triggerPulse(btn, "hitstop");
   btn.disabled = true;
+  openBtn.style.display = "none";
+  bar.style.width = "4%";
   status.className = "status-msg";
-  status.textContent = "Submitting batch job...";
+  status.textContent = "Starting processing pool...";
   try {
     const res = await fetchBounded("/api/jobs", {
       method: "POST",
@@ -1044,10 +1191,11 @@ async function runBatch() {
       body: JSON.stringify({
         input_path: document.getElementById("batchInput").value,
         outfile: document.getElementById("batchOutput").value,
-        mode: document.getElementById("batchMode").value,
-        fmt: document.getElementById("batchFmt").value,
+        mode: batchMode,
+        fmt: batchFmt,
         workers: Number(document.getElementById("batchWorkers").value),
         text_col: document.getElementById("batchTextCol").value || null,
+        custom_vad_path: document.getElementById("batchCustomVad").value.trim() || null,
         families,
         use_float32: document.getElementById("batchFloat32").checked,
         include_neg3: document.getElementById("batchNeg3").checked,
@@ -1060,23 +1208,40 @@ async function runBatch() {
     const start = await res.json();
     if (!res.ok) throw new Error(start.error || "Failed to start job");
 
-    status.textContent = `Job ${start.job_id} running...`;
     while (myBatchGen === batchGen) {
-      await new Promise(r => setTimeout(r, 400));
+      await new Promise(r => setTimeout(r, 300));
       if (myBatchGen !== batchGen) return;
       const jr = await fetchBounded(`/api/jobs/${encodeURIComponent(start.job_id)}`, {}, 15000);
       const jd = await jr.json();
+
+      if (jd.total_docs) {
+        const pct = jd.pct || 0;
+        bar.style.width = `${Math.max(4, pct)}%`;
+        document.getElementById("telDocs").textContent = `${jd.processed_docs || 0} / ${jd.total_docs}`;
+        if (jd.live_docs_per_sec) {
+          document.getElementById("telRate").textContent = `${jd.live_docs_per_sec} docs/s`;
+        }
+        status.textContent = `Processing texts... ${jd.processed_docs || 0} / ${jd.total_docs} (${pct}%)`;
+      }
+
       if (jd.status === "running") continue;
       if (jd.status === "error") throw new Error(jd.error || "Batch job failed");
 
-      const resCard = document.getElementById("batchResultCard");
-      resCard.style.display = "block";
-      document.getElementById("batchKpiGrid").innerHTML = `
-        <div class="kpi-card"><div class="kpi-label">Documents</div><div class="kpi-val">${esc(jd.n_docs)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Throughput</div><div class="kpi-val">${esc(jd.docs_per_sec)} docs/s</div></div>
-        <div class="kpi-card"><div class="kpi-label">Elapsed</div><div class="kpi-val">${esc(jd.elapsed_seconds)} s</div></div>
-        <div class="kpi-card"><div class="kpi-label">Output Size</div><div class="kpi-val">${(jd.output_bytes / 1024).toFixed(1)} KB</div></div>
-      `;
+      bar.style.width = "100%";
+      document.getElementById("telDocs").textContent = `${jd.n_docs} docs`;
+      document.getElementById("telRate").textContent = `${jd.docs_per_sec} docs/s`;
+      document.getElementById("telTime").textContent = `${jd.elapsed_seconds} s`;
+      document.getElementById("telSize").textContent = jd.output_bytes >= 1048576
+        ? `${(jd.output_bytes / 1048576).toFixed(2)} MB`
+        : `${(jd.output_bytes / 1024).toFixed(1)} KB`;
+      status.textContent = `Done! Wrote ${jd.n_docs} documents to ${jd.outfile}`;
+      openBtn.style.display = "inline-flex";
+      openBtn.onclick = () => fetchBounded("/api/open-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: jd.outfile }),
+      }, 5000);
+
       const prev = document.getElementById("batchDiffPreview");
       if (jd.diff_report_preview) {
         prev.style.display = "block";
@@ -1084,10 +1249,10 @@ async function runBatch() {
       } else {
         prev.style.display = "none";
       }
-      status.textContent = `Completed ${jd.n_docs} documents -> ${jd.outfile}`;
       break;
     }
   } catch (e) {
+    bar.style.width = "0%";
     status.textContent = e.name === "AbortError" ? "Request timed out." : e.message;
     status.className = "status-msg err";
   } finally {
@@ -1095,14 +1260,42 @@ async function runBatch() {
   }
 }
 
-document.querySelectorAll(".tab-btn").forEach(btn => {
+document.querySelectorAll(".nav-btn").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
     document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
   });
 });
+
+document.querySelectorAll("#modeSeg .seg-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#modeSeg .seg-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    batchMode = btn.dataset.mode;
+  });
+});
+
+document.querySelectorAll("#fmtSeg .seg-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#fmtSeg .seg-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    batchFmt = btn.dataset.fmt;
+  });
+});
+
+document.getElementById("selectAllIdx").addEventListener("click", () => {
+  document.querySelectorAll("#batchFamilies input").forEach(i => { i.checked = true; });
+});
+document.getElementById("selectNoneIdx").addEventListener("click", () => {
+  document.querySelectorAll("#batchFamilies input").forEach(i => { i.checked = false; });
+});
+
+document.getElementById("browseDirBtn").addEventListener("click", () => browsePath("dir", "batchInput"));
+document.getElementById("browseTableBtn").addEventListener("click", () => browsePath("table", "batchInput"));
+document.getElementById("browseSaveBtn").addEventListener("click", () => browsePath("save", "batchOutput"));
+document.getElementById("browseVadBtn").addEventListener("click", () => browsePath("vad", "batchCustomVad"));
 
 document.querySelectorAll(".preset-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -1120,6 +1313,7 @@ document.getElementById("themeToggle").addEventListener("click", () => {
 
 document.getElementById("batchWorkers").addEventListener("input", e => {
   document.getElementById("workerLabel").textContent = e.target.value;
+  document.getElementById("workerBadge").textContent = `${e.target.value} CPU Worker${e.target.value === "1" ? "" : "s"}`;
 });
 
 document.getElementById("inspectFamilies").addEventListener("change", updateOptionsSummary);
@@ -1135,8 +1329,8 @@ document.getElementById("inspectText").addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") runInspect();
 });
 
-renderFamilyChips("inspectFamilies");
-renderFamilyChips("batchFamilies");
+renderFamilyCheckboxes("batchFamilies", "tile");
+renderFamilyCheckboxes("inspectFamilies", "tile");
 updateOptionsSummary();
 checkHealth().then(runInspect);
 </script>

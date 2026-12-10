@@ -40,7 +40,7 @@ def test_ui_health_inspect_and_batch_job(tmp_path: Path) -> None:
         with _NO_PROXY_OPENER.open(f"{base}/", timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode("utf-8")
-            assert "SEANCE 2.0 Workbench" in html
+            assert "Cognition" in html and "SE" in html
             assert "https://" not in html and "http://" not in html
 
         # 2. Health endpoint
@@ -62,8 +62,11 @@ def test_ui_health_inspect_and_batch_job(tmp_path: Path) -> None:
         )
         assert inspected["empty_input"] is False
         assert inspected["nwords"] == 13
+        assert len(inspected["summary_cards"]) <= 6
         assert inspected["n_changed"] > 0
         assert inspected["top_diff"] is not None
+        # Normalized score diffs should be ranked cleanly ahead of integer coverage counts
+        assert all(not d.get("is_coverage", False) for d in inspected["diffs"])
         toks = {t["token"]: t for t in inspected["token_annotations"]}
         assert toks["wonderful"]["negated_legacy"] is True
         assert toks["wonderful"]["negated_corrected"] is False
