@@ -16,7 +16,7 @@ If you use `SEANCE-Fast` in academic research, please cite the original SEANCE a
 
 > Crossley, S. A., Kyle, K., & McNamara, D. S. (2017). Sentiment analysis and social cognition engine (SEANCE): An automatic tool for sentiment, social cognition, and social order analysis. *Behavior Research Methods*, 49(3), 803–821. https://doi.org/10.3758/s13428-016-0743-z
 >
-> Pang, P. (2026). Reproducibility, dependency drift, and order-of-magnitude modernization in psycholinguistic lexicon tools (SEANCE-Fast). Zenodo preprint: https://doi.org/10.5281/zenodo.25031362
+> Pang, P. (2026). Reproducibility, dependency drift, and high-throughput reimplementation of psycholinguistic lexicon tools (SEANCE-Fast). Zenodo preprint: https://doi.org/10.5281/zenodo.25031362
 
 Licensed under **CC BY-NC-SA 4.0** (Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International), matching SEANCE 1.2.0.
 
