@@ -28,6 +28,14 @@ from .lexicons import (
     LexiconBundle,
     load_lexicons,
 )
+from .modern_addons import (
+    DEFAULT_DDR_MODEL,
+    DEFAULT_ZEROSHOT_MODEL,
+    ModernAddonsRunner,
+    addon_headers,
+    load_custom_vad,
+    normalize_addons,
+)
 from .vader_legacy import SentimentIntensityAnalyzer
 
 MAX_WORKERS = 6
@@ -232,6 +240,10 @@ class SeanceEngine:
         families: Sequence[str] | str | None = None,
         include_neg3: bool = True,
         with_coverage: bool = False,
+        addons: Sequence[str] | str | None = None,
+        custom_vad_path: str | os.PathLike[str] | None = None,
+        ddr_model: str = DEFAULT_DDR_MODEL,
+        zeroshot_model: str = DEFAULT_ZEROSHOT_MODEL,
     ) -> None:
         if mode not in ("legacy", "corrected"):
             raise ValueError(f"Unsupported mode: {mode}")
@@ -241,13 +253,39 @@ class SeanceEngine:
         self._family_set = frozenset(self.families)
         self.include_neg3 = include_neg3
         self.with_coverage = with_coverage
+        self.addons = normalize_addons(addons)
+        self.custom_vad_path = os.fspath(custom_vad_path) if custom_vad_path is not None else None
+        custom_vad_tbl = (
+            load_custom_vad(self.custom_vad_path, lemma_dict=self.lex.lemma_dict)
+            if self.custom_vad_path is not None
+            else None
+        )
+        self._addon_runner = (
+            ModernAddonsRunner(
+                addons=self.addons,
+                custom_vad_table=custom_vad_tbl,
+                ddr_model_id=ddr_model,
+                zeroshot_model_id=zeroshot_model,
+            )
+            if (self.addons or custom_vad_tbl is not None)
+            else None
+        )
         self._all_families_default = (
             (self._family_set == frozenset(DEFAULT_FAMILIES))
             and include_neg3
             and not with_coverage
             and mode == "legacy"
+            and self._addon_runner is None
         )
         self.header = build_header(self.families, include_neg3=include_neg3, with_coverage=with_coverage)
+        if self._addon_runner is not None:
+            self.header.extend(
+                addon_headers(
+                    self.addons,
+                    has_custom_vad=(custom_vad_tbl is not None),
+                    include_neg3=include_neg3,
+                )
+            )
         self._vader = (
             SentimentIntensityAnalyzer(self.lex.vader_lexicon_path, self.lex.vader_emoji_path)
             if "vader" in self._family_set
@@ -806,6 +844,21 @@ class SeanceEngine:
                 include_vader=False,
             )
 
+        if self._addon_runner is not None:
+            runner = self._addon_runner
+            if "afinn" in self.addons:
+                values.extend(runner.score_afinn_text(text))
+                if self.include_neg3:
+                    values.extend(runner.score_afinn_text(" ".join(neg_3_text)))
+            if runner.custom_vad_table is not None:
+                values.extend(runner.score_custom_vad_tokens(text_2))
+                if self.include_neg3:
+                    values.extend(runner.score_custom_vad_tokens(neg_3_text))
+            if "ddr" in self.addons:
+                values.extend(runner.score_ddr_batch([text])[0])
+            if "zeroshot" in self.addons:
+                values.extend(runner.score_zeroshot_batch([raw_text])[0])
+
         return nwords, values
 
 
@@ -818,11 +871,19 @@ def _worker_init(
     families: tuple[str, ...] | None,
     include_neg3: bool,
     with_coverage: bool,
+    addons: tuple[str, ...],
+    custom_vad_path: str | None,
 ) -> None:
     global _WORKER_ENGINE
     lex = load_lexicons(data_dir)
     _WORKER_ENGINE = SeanceEngine(
-        lex, mode=mode, families=families, include_neg3=include_neg3, with_coverage=with_coverage
+        lex,
+        mode=mode,
+        families=families,
+        include_neg3=include_neg3,
+        with_coverage=with_coverage,
+        addons=addons,
+        custom_vad_path=custom_vad_path,
     )
 
 
@@ -866,6 +927,10 @@ def process_corpus(
     families: Sequence[str] | str | None = None,
     include_neg3: bool = True,
     with_coverage: bool = False,
+    addons: Sequence[str] | str | None = None,
+    custom_vad_path: str | os.PathLike[str] | None = None,
+    ddr_model: str = DEFAULT_DDR_MODEL,
+    zeroshot_model: str = DEFAULT_ZEROSHOT_MODEL,
     text_col: str | None = None,
     id_col: str | None = None,
     diff_report: str | os.PathLike[str] | None = None,
@@ -873,13 +938,26 @@ def process_corpus(
     n_workers = min(max(1, workers), MAX_WORKERS)
     out_fmt = infer_output_format(outfile, fmt)
     norm_fams = normalize_families(families)
+    norm_addons = normalize_addons(addons)
+    neural_addons = tuple(a for a in norm_addons if a in ("ddr", "zeroshot"))
+    fast_addons = tuple(a for a in norm_addons if a not in ("ddr", "zeroshot"))
+    cvad_str = os.fspath(custom_vad_path) if custom_vad_path is not None else None
     in_p = Path(input_path)
     is_dir = in_p.is_dir()
 
     lex = load_lexicons(data_dir)
     engine = SeanceEngine(
-        lex, mode=mode, families=norm_fams, include_neg3=include_neg3, with_coverage=with_coverage
+        lex,
+        mode=mode,
+        families=norm_fams,
+        include_neg3=include_neg3,
+        with_coverage=with_coverage,
+        addons=fast_addons,
+        custom_vad_path=cvad_str,
     )
+    full_header = list(engine.header)
+    if neural_addons:
+        full_header.extend(addon_headers(neural_addons, has_custom_vad=False, include_neg3=include_neg3))
 
     if is_dir:
         file_paths = iter_input_paths(in_p)
@@ -892,7 +970,7 @@ def process_corpus(
 
     t0 = time.perf_counter()
 
-    def _iter_rows():
+    def _iter_base_rows():
         if n_workers <= 1:
             if is_dir:
                 for p in file_paths:
@@ -912,7 +990,7 @@ def process_corpus(
             with ProcessPoolExecutor(
                 max_workers=n_workers,
                 initializer=_worker_init,
-                initargs=(d_arg, mode, norm_fams, include_neg3, with_coverage),
+                initargs=(d_arg, mode, norm_fams, include_neg3, with_coverage, fast_addons, cvad_str),
             ) as pool:
                 if is_dir:
                     batches = _chunked(file_paths, chunk_size)
@@ -926,16 +1004,46 @@ def process_corpus(
                         for row in res_batch:
                             yield row
 
+    if neural_addons:
+        base_rows = list(_iter_base_rows())
+        if is_dir:
+            raw_texts = [open(p, "r", encoding="utf-8", errors="ignore").read() for p in file_paths]
+        else:
+            assert table_docs is not None
+            raw_texts = [t for _, t in table_docs]
+        neural_runner = ModernAddonsRunner(
+            addons=neural_addons,
+            ddr_model_id=ddr_model,
+            zeroshot_model_id=zeroshot_model,
+        )
+        ddr_rows = (
+            neural_runner.score_ddr_batch([t.replace("‘", "'").replace("’", "'") for t in raw_texts])
+            if "ddr" in neural_addons
+            else None
+        )
+        zs_rows = neural_runner.score_zeroshot_batch(raw_texts) if "zeroshot" in neural_addons else None
+        merged_rows = []
+        for idx, (fname, nwords, vals) in enumerate(base_rows):
+            ext = list(vals)
+            if ddr_rows is not None:
+                ext.extend(ddr_rows[idx])
+            if zs_rows is not None:
+                ext.extend(zs_rows[idx])
+            merged_rows.append((fname, nwords, ext))
+        row_iter = iter(merged_rows)
+    else:
+        row_iter = _iter_base_rows()
+
     rfc_csv = mode == "corrected"
     if out_fmt == "parquet":
-        write_parquet_rows(outfile, engine.header, _iter_rows(), use_float32=use_float32)
+        write_parquet_rows(outfile, full_header, row_iter, use_float32=use_float32)
     elif out_fmt == "csv.gz":
         write_csv_rows(
-            outfile, engine.header, _iter_rows(), gzip_out=True, rfc_csv=rfc_csv, round_digits=round_digits
+            outfile, full_header, row_iter, gzip_out=True, rfc_csv=rfc_csv, round_digits=round_digits
         )
     else:
         write_csv_rows(
-            outfile, engine.header, _iter_rows(), gzip_out=False, rfc_csv=rfc_csv, round_digits=round_digits
+            outfile, full_header, row_iter, gzip_out=False, rfc_csv=rfc_csv, round_digits=round_digits
         )
 
     dt = time.perf_counter() - t0

@@ -5,6 +5,7 @@ import argparse
 import cProfile
 
 from .engine import MAX_WORKERS, process_corpus
+from .modern_addons import DEFAULT_DDR_MODEL, DEFAULT_ZEROSHOT_MODEL
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,6 +43,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--no-neg3", action="store_true", help="Omit _neg_3 columns")
     p.add_argument("--with-coverage", action="store_true", help="Include per-family matched token hit counts")
+    p.add_argument(
+        "--addons",
+        default=None,
+        help="Comma-separated opt-in modern addons: afinn,ddr,zeroshot (local models only)",
+    )
+    p.add_argument("--custom-vad", default=None, help="Path to custom TSV VAD lexicon (e.g. Warriner/NRC-VAD)")
+    p.add_argument("--ddr-model", default=DEFAULT_DDR_MODEL, help="Local cached SentenceTransformer model ID for DDR")
+    p.add_argument("--zeroshot-model", default=DEFAULT_ZEROSHOT_MODEL, help="Local cached NLI model ID for zeroshot")
     p.add_argument("--diff-report", default=None, help="Write legacy-vs-corrected diff summary to path")
     p.add_argument("--text-col", default=None, help="Text column name when input is a table file")
     p.add_argument("--id-col", default=None, help="ID column name when input is a table file")
@@ -61,6 +70,10 @@ def main(argv: list[str] | None = None) -> int:
         families=args.families,
         include_neg3=not args.no_neg3,
         with_coverage=args.with_coverage,
+        addons=args.addons,
+        custom_vad_path=args.custom_vad,
+        ddr_model=args.ddr_model,
+        zeroshot_model=args.zeroshot_model,
         text_col=args.text_col,
         id_col=args.id_col,
         diff_report=args.diff_report,
