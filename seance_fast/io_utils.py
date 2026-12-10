@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import glob
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,15 @@ from typing import Iterable, Sequence
 
 TEXT_CANDIDATES = ("text", "clean_text", "usertext", "content", "body", "postings", "comment", "review")
 ID_CANDIDATES = ("doc_id", "id", "ID", "document_id", "filename")
+
+
+def sha256_file(path: str | os.PathLike[str], chunk_size: int = 1024 * 1024) -> str:
+    """Compute SHA-256 hex digest of a file sequentially."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(chunk_size):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def infer_output_format(outfile: str | os.PathLike[str], fmt: str = "auto") -> str:
@@ -94,19 +104,17 @@ def format_legacy_csv_line(fname: str, nwords: int, values: Sequence[float | str
     return "{0}, {1}, {2}\n".format(fname, nwords, vals_str)
 
 
-def write_parquet_rows(
-    outfile: str | os.PathLike[str],
+def _build_parquet_batch(
     header: Sequence[str],
-    rows: Iterable[tuple[str, int, Sequence[float | str]]],
-    use_float32: bool = False,
-) -> None:
+    batch: list[tuple[str, int, Sequence[float | str]]],
+    ftype,
+    schema=None,
+):
     import pyarrow as pa
-    import pyarrow.parquet as pq
 
-    row_list = list(rows)
     n_cols = len(header)
     col_data: list[list] = [[] for _ in range(n_cols)]
-    for fname, nwords, vals in row_list:
+    for fname, nwords, vals in batch:
         col_data[0].append(fname)
         col_data[1].append(int(nwords))
         for j, v in enumerate(vals, start=2):
@@ -116,16 +124,66 @@ def write_parquet_rows(
         pa.array(col_data[0], type=pa.string()),
         pa.array(col_data[1], type=pa.int64()),
     ]
-    ftype = pa.float32() if use_float32 else pa.float64()
     for j in range(2, n_cols):
         col = col_data[j]
-        if any(isinstance(x, str) for x in col):
+        target_type = schema.field(j).type if schema is not None else (
+            pa.string() if any(isinstance(x, str) for x in col) else ftype
+        )
+        if pa.types.is_string(target_type):
             arrays.append(pa.array([str(x) for x in col], type=pa.string()))
         else:
-            arrays.append(pa.array(col, type=ftype))
+            arrays.append(pa.array(col, type=target_type))
 
-    table = pa.Table.from_arrays(arrays, names=list(header))
-    pq.write_table(table, os.fspath(outfile), compression="zstd")
+    if schema is None:
+        fields = [pa.field(header[i], arrays[i].type) for i in range(n_cols)]
+        schema = pa.schema(fields)
+    return pa.Table.from_arrays(arrays, schema=schema), schema
+
+
+def write_parquet_rows(
+    outfile: str | os.PathLike[str],
+    header: Sequence[str],
+    rows: Iterable[tuple[str, int, Sequence[float | str]]],
+    use_float32: bool = False,
+    batch_size: int = 4096,
+) -> None:
+    """Stream scored rows into a ZSTD-compressed Parquet file by row-group batches."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    ftype = pa.float32() if use_float32 else pa.float64()
+    step = max(1, int(batch_size))
+    out_path = os.fspath(outfile)
+    writer = None
+    schema = None
+    batch: list[tuple[str, int, Sequence[float | str]]] = []
+
+    try:
+        for row in rows:
+            batch.append(row)
+            if len(batch) >= step:
+                table, schema = _build_parquet_batch(header, batch, ftype, schema=schema)
+                if writer is None:
+                    writer = pq.ParquetWriter(out_path, schema, compression="zstd")
+                writer.write_table(table)
+                batch.clear()
+
+        if batch:
+            table, schema = _build_parquet_batch(header, batch, ftype, schema=schema)
+            if writer is None:
+                writer = pq.ParquetWriter(out_path, schema, compression="zstd")
+            writer.write_table(table)
+        elif writer is None:
+            fields = [pa.field(header[0], pa.string()), pa.field(header[1], pa.int64())]
+            fields.extend(pa.field(h, ftype) for h in header[2:])
+            schema = pa.schema(fields)
+            empty_table = pa.Table.from_arrays(
+                [pa.array([], type=f.type) for f in schema], schema=schema
+            )
+            pq.write_table(empty_table, out_path, compression="zstd")
+    finally:
+        if writer is not None:
+            writer.close()
 
 
 def write_csv_rows(

@@ -52,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ddr-model", default=DEFAULT_DDR_MODEL, help="Local cached SentenceTransformer model ID for DDR")
     p.add_argument("--zeroshot-model", default=DEFAULT_ZEROSHOT_MODEL, help="Local cached NLI model ID for zeroshot")
     p.add_argument("--diff-report", default=None, help="Write legacy-vs-corrected diff summary to path")
+    p.add_argument("--manifest", default=None, help="Write JSON provenance manifest to path")
     p.add_argument("--text-col", default=None, help="Text column name when input is a table file")
     p.add_argument("--id-col", default=None, help="ID column name when input is a table file")
     p.add_argument("--profile", default=None, help="Optional cProfile output path")
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         text_col=args.text_col,
         id_col=args.id_col,
         diff_report=args.diff_report,
+        manifest_path=args.manifest,
     )
     if args.profile:
         prof = cProfile.Profile()

@@ -1,18 +1,23 @@
 """Core SEANCE 1.2.0 lexicon scoring engine."""
 from __future__ import annotations
 
+import json
 import os
 import re
+import sys
 import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
+from . import __version__
 from .io_utils import (
     infer_output_format,
     iter_input_paths,
     load_table_docs,
+    sha256_file,
     write_csv_rows,
     write_parquet_rows,
 )
@@ -934,6 +939,7 @@ def process_corpus(
     text_col: str | None = None,
     id_col: str | None = None,
     diff_report: str | os.PathLike[str] | None = None,
+    manifest_path: str | os.PathLike[str] | None = None,
 ) -> tuple[int, float]:
     n_workers = min(max(1, workers), MAX_WORKERS)
     out_fmt = infer_output_format(outfile, fmt)
@@ -1058,6 +1064,36 @@ def process_corpus(
             text_col=text_col,
             id_col=id_col,
         )
+
+    if manifest_path is not None:
+        out_p = Path(outfile)
+        manifest = {
+            "tool": "seance_fast",
+            "version": __version__,
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "python_version": sys.version.split()[0],
+            "mode": mode,
+            "families": list(norm_fams),
+            "include_neg3": bool(include_neg3),
+            "with_coverage": bool(with_coverage),
+            "addons": list(norm_addons),
+            "custom_vad": str(custom_vad_path) if custom_vad_path is not None else None,
+            "workers": n_workers,
+            "output_format": out_fmt,
+            "float32": bool(use_float32),
+            "input_path": str(in_p),
+            "input_kind": "dir" if is_dir else "table",
+            "input_sha256": None if is_dir else sha256_file(in_p),
+            "output_path": str(out_p),
+            "output_sha256": sha256_file(out_p),
+            "output_bytes": out_p.stat().st_size,
+            "n_docs": n_docs,
+            "n_columns": len(full_header),
+            "elapsed_seconds": round(dt, 6),
+        }
+        mp = Path(manifest_path)
+        mp.parent.mkdir(parents=True, exist_ok=True)
+        mp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     return n_docs, dt
 

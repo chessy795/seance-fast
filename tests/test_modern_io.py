@@ -1,11 +1,13 @@
 """Tests for multi-core workers, table inputs, Parquet/csv.gz outputs, and column subsetting."""
 import gzip
+import json
 from pathlib import Path
 
 import pandas as pd
 import pyarrow.parquet as pq
 
 from seance_fast.engine import process_corpus
+from seance_fast.io_utils import sha256_file, write_parquet_rows
 
 WORK_DIR = Path(__file__).resolve().parent.parent.parent
 ORIG_N200 = WORK_DIR / "out_orig_n200.csv"
@@ -81,3 +83,56 @@ def test_families_subset_and_no_neg3(tmp_path: Path) -> None:
         "hu_liu_neg_nwords",
         "hu_liu_prop",
     ]
+
+
+def test_streaming_parquet_multiple_row_groups_matches_single_batch(tmp_path: Path) -> None:
+    header = ["filename", "nwords", "vader_compound", "hu_liu_prop"]
+    rows = [(f"d{i}.txt", 10 + i, [float(i) * 0.1, float(i % 3) * 0.5]) for i in range(10)]
+    p_single = tmp_path / "single.parquet"
+    p_multi = tmp_path / "multi.parquet"
+    write_parquet_rows(p_single, header, rows, use_float32=True, batch_size=100)
+    write_parquet_rows(p_multi, header, rows, use_float32=True, batch_size=3)
+
+    pf_multi = pq.ParquetFile(p_multi)
+    assert pf_multi.num_row_groups == 4
+    t_single = pq.read_table(p_single)
+    t_multi = pq.read_table(p_multi)
+    assert t_multi.schema == t_single.schema
+    assert t_multi.to_pydict() == t_single.to_pydict()
+
+    p_empty = tmp_path / "empty.parquet"
+    write_parquet_rows(p_empty, header, [], use_float32=True)
+    t_empty = pq.read_table(p_empty)
+    assert t_empty.num_rows == 0
+    assert t_empty.column_names == header
+
+
+def test_provenance_manifest_records_hashes_and_counts(tmp_path: Path) -> None:
+    docs = sorted(CORPUS_N200.glob("*.txt"))[:12]
+    in_csv = tmp_path / "mini.csv"
+    pd.DataFrame({
+        "doc_id": [p.name for p in docs],
+        "text": [p.read_text(encoding="utf-8") for p in docs],
+    }).to_csv(in_csv, index=False)
+
+    out_pq = tmp_path / "mini_out.parquet"
+    manifest_json = tmp_path / "mini_manifest.json"
+    n, _ = process_corpus(
+        in_csv,
+        out_pq,
+        mode="corrected",
+        use_float32=True,
+        families="vader,huliu",
+        manifest_path=manifest_json,
+    )
+    assert n == 12
+    data = json.loads(manifest_json.read_text(encoding="utf-8"))
+    assert data["tool"] == "seance_fast"
+    assert data["mode"] == "corrected"
+    assert data["n_docs"] == 12
+    assert data["n_columns"] == 16
+    assert data["float32"] is True
+    assert data["input_kind"] == "table"
+    assert data["input_sha256"] == sha256_file(in_csv)
+    assert data["output_sha256"] == sha256_file(out_pq)
+    assert data["output_bytes"] == out_pq.stat().st_size
