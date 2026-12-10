@@ -951,7 +951,7 @@ function renderGroupComparison(gc) {
 
   const top = gc.rows.slice(0, 10);
   const maxD = Math.max(...top.map(r => r.abs_d), 0.1);
-  const w = 440, rowH = 24, padL = 165, padR = 54, mid = padL + (w - padL - padR) / 2, halfW = (w - padL - padR) / 2 - 4;
+  const w = 460, rowH = 24, padL = 185, padR = 56, mid = padL + (w - padL - padR) / 2, halfW = (w - padL - padR) / 2 - 8;
   const h = top.length * rowH + 10;
   const bars = top.map((r, i) => {
     const y = 5 + i * rowH;
@@ -959,7 +959,7 @@ function renderGroupComparison(gc) {
     const x = r.cohen_d >= 0 ? mid : (mid - bw);
     const fill = r.cohen_d >= 0 ? "#111418" : "#ea580c";
     return `
-      <text x="${padL - 5}" y="${y + 15}" text-anchor="end" fill="#111418" font-size="10.5" font-family="monospace">${esc(r.feature.slice(0, 23))}</text>
+      <text x="${padL - 8}" y="${y + 15}" text-anchor="end" fill="#111418" font-size="10.5" font-family="monospace">${esc(r.feature.slice(0, 22))}</text>
       <rect x="${x.toFixed(1)}" y="${y + 5}" width="${bw.toFixed(1)}" height="11" fill="${fill}"/>
       <text x="${w - 2}" y="${y + 15}" text-anchor="end" fill="${fill}" font-size="10" font-weight="600" font-family="monospace">${r.cohen_d >= 0 ? "+" : ""}${r.cohen_d.toFixed(2)}</text>
     `;
