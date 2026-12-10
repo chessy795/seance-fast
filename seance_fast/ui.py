@@ -1,0 +1,419 @@
+"""Offline local editorial Web UI for seance_fast (stdlib ThreadingHTTPServer)."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import threading
+import urllib.parse
+import uuid
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .engine import (
+    DEFAULT_FAMILIES,
+    MAX_WORKERS,
+    SeanceEngine,
+    normalize_families,
+    process_corpus,
+)
+from .lexicons import LexiconBundle, default_data_dir, load_lexicons
+from .modern_addons import VALID_ADDONS, normalize_addons
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+INDEX_HTML_PATH = STATIC_DIR / "index.html"
+
+_LEXICON_CACHE_LOCK = threading.Lock()
+_LEXICON_CACHE: dict[str, LexiconBundle] = {}
+
+_JOBS_LOCK = threading.Lock()
+_JOBS: dict[str, dict[str, Any]] = {}
+
+
+def _get_lexicons(data_dir: str | None = None) -> LexiconBundle:
+    key = str(Path(data_dir).resolve()) if data_dir else "__default__"
+    with _LEXICON_CACHE_LOCK:
+        cached = _LEXICON_CACHE.get(key)
+        if cached is None:
+            cached = load_lexicons(data_dir)
+            _LEXICON_CACHE[key] = cached
+        return cached
+
+
+def _classify_feature_family(col: str) -> tuple[str, str]:
+    variant = "_neg_3" if col.endswith("_neg_3") else "all_words"
+    base = col[:-6] if col.endswith("_neg_3") else col
+    if base.startswith("afinn_"):
+        return "afinn", variant
+    if base.endswith("_GALC") or base in ("Positive_GALC", "Negative_GALC", "galc_hits"):
+        return "galc", variant
+    if base.endswith("_NRC") or base == "nrc_hits":
+        return "emolex", variant
+    if base.endswith("_GI") or base == "gi_hits":
+        return "gi", variant
+    if base.endswith("_Lasswell") or base == "lasswell_hits":
+        return "lasswell", variant
+    if base.startswith("vader_"):
+        return "vader", variant
+    if base.startswith("hu_liu_"):
+        return "huliu", variant
+    if base in (
+        "Valence",
+        "Valence_nwords",
+        "Arousal",
+        "Arousal_nwords",
+        "Dominance",
+        "Dominance_nwords",
+        "anew_hits",
+    ):
+        return "anew", variant
+    if base in ("pleasantness", "attention", "sensitivity", "aptitude", "polarity", "sentic_hits"):
+        return "sentic", variant
+    return "other", variant
+
+
+def _attribute_defect(col: str) -> str:
+    fam, variant = _classify_feature_family(col)
+    if fam == "sentic":
+        return "Defect #4: SenticNet n-gram off-by-one & stale-word cascade"
+    if fam == "huliu" and variant == "_neg_3":
+        return "Defect #11: Hu-Liu _neg_3 slice denominator (plus #5/#7 negation)"
+    if variant == "_neg_3":
+        return "Defects #5 & #7: Sentence-boundary stop & unified n't negator"
+    return "Token / normalization difference"
+
+
+def inspect_text_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    text = str(payload.get("text") or "")
+    data_dir = payload.get("data_dir") or None
+    families = normalize_families(payload.get("families"))
+    include_neg3 = bool(payload.get("include_neg3", True))
+    with_coverage = bool(payload.get("with_coverage", True))
+    raw_addons = payload.get("addons")
+    norm_addons = tuple(a for a in normalize_addons(raw_addons) if a == "afinn")
+
+    lex = _get_lexicons(data_dir)
+    eng_leg = SeanceEngine(
+        lex,
+        mode="legacy",
+        families=families,
+        include_neg3=include_neg3,
+        with_coverage=with_coverage,
+        addons=norm_addons,
+    )
+    eng_cor = SeanceEngine(
+        lex,
+        mode="corrected",
+        families=families,
+        include_neg3=include_neg3,
+        with_coverage=with_coverage,
+        addons=norm_addons,
+    )
+    nwords_leg, vals_leg = eng_leg.score_text(text)
+    nwords_cor, vals_cor = eng_cor.score_text(text)
+
+    names = eng_leg.header[2:]
+    rows: list[dict[str, Any]] = []
+    diffs: list[dict[str, Any]] = []
+    by_name: dict[str, dict[str, Any]] = {}
+
+    for col, a, b in zip(names, vals_leg, vals_cor):
+        fam, variant = _classify_feature_family(col)
+        fa = float(a) if isinstance(a, (int, float)) else 0.0
+        fb = float(b) if isinstance(b, (int, float)) else 0.0
+        delta = fb - fa
+        entry = {
+            "feature": col,
+            "family": fam,
+            "variant": variant,
+            "legacy": fa,
+            "corrected": fb,
+            "delta": delta,
+        }
+        rows.append(entry)
+        by_name[col] = entry
+        if abs(delta) > 1e-12:
+            diffs.append({**entry, "abs_delta": abs(delta), "cause": _attribute_defect(col)})
+
+    diffs.sort(key=lambda r: r["abs_delta"], reverse=True)
+
+    summary_keys = [
+        ("vader_compound", "VADER Compound"),
+        ("polarity", "SenticNet Polarity"),
+        ("pleasantness", "SenticNet Pleasantness"),
+        ("hu_liu_pos_nwords", "Hu-Liu Pos / Words"),
+        ("hu_liu_neg_nwords", "Hu-Liu Neg / Words"),
+        ("Valence", "ANEW Valence"),
+    ]
+    summary_cards: list[dict[str, Any]] = [
+        {"key": "nwords", "label": "Word Count", "legacy": nwords_leg, "corrected": nwords_cor, "delta": nwords_cor - nwords_leg}
+    ]
+    for k, label in summary_keys:
+        if k in by_name:
+            item = by_name[k]
+            summary_cards.append({
+                "key": k,
+                "label": label,
+                "legacy": item["legacy"],
+                "corrected": item["corrected"],
+                "delta": item["delta"],
+            })
+
+    return {
+        "nwords": nwords_cor,
+        "n_features": len(rows),
+        "n_changed": len(diffs),
+        "summary_cards": summary_cards,
+        "diffs": diffs,
+        "rows": rows,
+    }
+
+
+def _is_inside_original(path: Path) -> bool:
+    parts = [p.lower() for p in path.resolve().parts]
+    return "original" in parts
+
+
+def _run_batch_job(job_id: str, params: dict[str, Any]) -> None:
+    try:
+        n_docs, dt = process_corpus(
+            params["input_path"],
+            params["outfile"],
+            data_dir=params["data_dir"],
+            mode=params["mode"],
+            workers=params["workers"],
+            fmt=params["fmt"],
+            use_float32=params["use_float32"],
+            families=params["families"],
+            include_neg3=params["include_neg3"],
+            with_coverage=params["with_coverage"],
+            addons=params["addons"],
+            text_col=params["text_col"],
+            id_col=params["id_col"],
+            diff_report=params["diff_report"],
+            manifest_path=params["manifest_path"],
+        )
+        out_p = Path(params["outfile"])
+        out_bytes = out_p.stat().st_size if out_p.is_file() else 0
+        diff_preview = ""
+        if params["diff_report"] and Path(params["diff_report"]).is_file():
+            diff_preview = Path(params["diff_report"]).read_text(encoding="utf-8", errors="replace")
+
+        with _JOBS_LOCK:
+            _JOBS[job_id].update({
+                "status": "done",
+                "n_docs": n_docs,
+                "elapsed_seconds": round(dt, 4),
+                "docs_per_sec": round((n_docs / dt) if dt > 0 else 0.0, 2),
+                "output_bytes": out_bytes,
+                "outfile": str(out_p),
+                "manifest_path": str(params["manifest_path"]) if params["manifest_path"] else None,
+                "diff_report_path": str(params["diff_report"]) if params["diff_report"] else None,
+                "diff_report_preview": diff_preview,
+            })
+    except Exception as exc:
+        with _JOBS_LOCK:
+            _JOBS[job_id].update({"status": "error", "error": str(exc)})
+
+
+def start_batch_job(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    input_raw = str(payload.get("input_path") or "").strip()
+    outfile_raw = str(payload.get("outfile") or "").strip()
+    if not input_raw or not outfile_raw:
+        return HTTPStatus.BAD_REQUEST, {"error": "Both input_path and outfile are required."}
+
+    in_p = Path(input_raw)
+    out_p = Path(outfile_raw)
+    if not in_p.exists():
+        return HTTPStatus.BAD_REQUEST, {"error": f"Input path not found: {in_p}"}
+    if _is_inside_original(out_p):
+        return HTTPStatus.BAD_REQUEST, {"error": "Refusing to write inside original/ reference directory."}
+
+    mode = str(payload.get("mode") or "corrected")
+    if mode not in ("legacy", "corrected"):
+        return HTTPStatus.BAD_REQUEST, {"error": f"Invalid mode: {mode}"}
+
+    workers = min(max(1, int(payload.get("workers") or 1)), MAX_WORKERS)
+    fmt = str(payload.get("fmt") or "auto")
+    use_float32 = bool(payload.get("use_float32", True))
+    families = normalize_families(payload.get("families"))
+    include_neg3 = bool(payload.get("include_neg3", True))
+    with_coverage = bool(payload.get("with_coverage", False))
+    norm_addons = tuple(a for a in normalize_addons(payload.get("addons")) if a == "afinn")
+
+    write_manifest = bool(payload.get("write_manifest", True))
+    write_diff = bool(payload.get("write_diff_report", False))
+    manifest_path = out_p.with_suffix(out_p.suffix + ".manifest.json") if write_manifest else None
+    diff_report = out_p.with_suffix(out_p.suffix + ".diff.txt") if write_diff else None
+
+    with _JOBS_LOCK:
+        active = next((jid for jid, j in _JOBS.items() if j["status"] == "running"), None)
+        if active is not None:
+            return HTTPStatus.CONFLICT, {"error": f"A batch job ({active}) is already running."}
+        job_id = uuid.uuid4().hex[:10]
+        _JOBS[job_id] = {"job_id": job_id, "status": "running", "outfile": str(out_p)}
+
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    params = {
+        "input_path": in_p,
+        "outfile": out_p,
+        "data_dir": payload.get("data_dir") or None,
+        "mode": mode,
+        "workers": workers,
+        "fmt": fmt,
+        "use_float32": use_float32,
+        "families": families,
+        "include_neg3": include_neg3,
+        "with_coverage": with_coverage,
+        "addons": norm_addons or None,
+        "text_col": payload.get("text_col") or None,
+        "id_col": payload.get("id_col") or None,
+        "diff_report": diff_report,
+        "manifest_path": manifest_path,
+    }
+    t = threading.Thread(target=_run_batch_job, args=(job_id, params), daemon=True)
+    t.start()
+    return HTTPStatus.ACCEPTED, {"job_id": job_id, "status": "running"}
+
+
+class SeanceRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: object) -> None:
+        return  # keep terminal output quiet unless debugging
+
+    def _send_bytes(self, status: int, content_type: str, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_json(self, status: int, data: Any) -> None:
+        body = json.dumps(data).encode("utf-8")
+        self._send_bytes(status, "application/json; charset=utf-8", body)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path
+
+        if route in ("/", "/index.html"):
+            if not INDEX_HTML_PATH.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Static UI asset missing."})
+                return
+            self._send_bytes(
+                HTTPStatus.OK,
+                "text/html; charset=utf-8",
+                INDEX_HTML_PATH.read_bytes(),
+            )
+            return
+
+        if route == "/api/health":
+            dd = default_data_dir()
+            lex_ready = False
+            try:
+                lex_ready = (dd / "inquirerbasic.txt").is_file()
+            except OSError:
+                lex_ready = False
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "status": "ok",
+                    "version": __version__,
+                    "default_data_dir": str(dd),
+                    "lexicons_ready": lex_ready,
+                    "max_workers": MAX_WORKERS,
+                    "families": list(DEFAULT_FAMILIES),
+                    "addons": list(VALID_ADDONS),
+                },
+            )
+            return
+
+        m = re.fullmatch(r"/api/jobs/([A-Za-z0-9_-]+)", route)
+        if m:
+            job_id = m.group(1)
+            with _JOBS_LOCK:
+                job = _JOBS.get(job_id)
+                snapshot = dict(job) if job is not None else None
+            if snapshot is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown job_id: {job_id}"})
+                return
+            self._send_json(HTTPStatus.OK, snapshot)
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {route}"})
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path
+
+        try:
+            payload = self._read_json_body()
+        except Exception as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid JSON body: {exc}"})
+            return
+
+        if route == "/api/inspect":
+            try:
+                result = inspect_text_payload(payload)
+                self._send_json(HTTPStatus.OK, result)
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if route == "/api/jobs":
+            try:
+                status, body = start_batch_job(payload)
+                self._send_json(status, body)
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {route}"})
+
+
+def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, port), SeanceRequestHandler)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="seance_fast.ui",
+        description="Launch offline editorial Web UI for seance_fast.",
+    )
+    p.add_argument("--port", type=int, default=8765, help="Local TCP port on 127.0.0.1 (default: 8765)")
+    p.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    server = create_server(host="127.0.0.1", port=args.port)
+    actual_port = server.server_address[1]
+    url = f"http://127.0.0.1:{actual_port}/"
+    print(f"SEANCE 2.0 offline UI listening at {url} (Ctrl+C to stop)")
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

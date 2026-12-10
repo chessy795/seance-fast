@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEANCE 2.0 — Psycholinguistic Scoring Workbench</title>
+<style>
+  :root {
+    --bg: #f8f7f4;
+    --surface: #ffffff;
+    --surface-alt: #f1efe9;
+    --ink: #1b2430;
+    --muted: #5a6575;
+    --border: #ddd8ce;
+    --accent: #1d5c5a;
+    --accent-soft: #e6f0ef;
+    --alert: #b8532a;
+    --alert-soft: #fbeee8;
+    --ok: #256847;
+    --ok-soft: #e7f3ec;
+    --shadow: 0 1px 3px rgba(27, 36, 48, 0.06);
+  }
+  [data-theme="dark"] {
+    --bg: #13171d;
+    --surface: #1b212a;
+    --surface-alt: #232a35;
+    --ink: #e8edf3;
+    --muted: #9aa7b8;
+    --border: #2f3846;
+    --accent: #4db2ae;
+    --accent-soft: #1a3537;
+    --alert: #e8835b;
+    --alert-soft: #3a231c;
+    --ok: #5bc28c;
+    --ok-soft: #1b3428;
+    --shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 24px 40px;
+  }
+  header.topbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .brand h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand p {
+    margin: 2px 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .pill.ok {
+    background: var(--ok-soft);
+    color: var(--ok);
+    border-color: transparent;
+  }
+  .pill.alert {
+    background: var(--alert-soft);
+    color: var(--alert);
+    border-color: transparent;
+  }
+  button.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  button.icon-btn:hover { border-color: var(--accent); }
+  nav.tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.08rem;
+  }
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .preset-btn {
+    font-size: 0.8rem;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+  textarea, input[type="text"], input[type="number"], select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.92rem;
+  }
+  textarea { min-height: 112px; resize: vertical; }
+  .controls-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  label.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.82rem;
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    cursor: pointer;
+    user-select: none;
+  }
+  label.chip input { margin: 0; accent-color: var(--accent); }
+  .primary-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px 14px;
+  }
+  .kpi-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .kpi-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-top: 4px;
+  }
+  .kpi-sub {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .delta-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .delta-changed { background: var(--alert-soft); color: var(--alert); }
+  .delta-same { background: var(--surface-alt); color: var(--muted); }
+  .table-wrap {
+    max-height: 360px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+  }
+  th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th {
+    position: sticky;
+    top: 0;
+    background: var(--surface-alt);
+    font-weight: 600;
+    z-index: 1;
+  }
+  td.num, th.num {
+    text-align: right;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+  }
+  .field label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .filter-bar input { max-width: 280px; }
+  .filter-bar select { max-width: 180px; }
+  pre.report-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 0.8rem;
+    overflow-x: auto;
+    margin: 10px 0 0;
+  }
+  .status-msg {
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+  .status-msg.err { color: var(--alert); font-weight: 600; }
+  footer.foot {
+    margin-top: 28px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SEANCE 2.0 Workbench</h1>
+        <p>Dual-mode legacy parity &amp; bug-corrected psycholinguistic engine (Zero network egress)</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="healthPill" class="pill">Checking local engine...</span>
+      <button id="themeToggle" class="icon-btn" type="button" title="Toggle light/dark theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+        </svg>
+        <span>Theme</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="inspector" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      Live Text Inspector
+    </button>
+    <button class="tab-btn" data-tab="batch" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+        <polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
+      </svg>
+      Batch Corpus Runner
+    </button>
+  </nav>
+
+  <section id="tab-inspector" class="panel active">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Diagnostic Text Input</h2>
+        <span id="inspectStatus" class="status-msg">Compare byte-exact SEANCE 1.2.0 against Corrected mode</span>
+      </div>
+      <div class="preset-row">
+        <button class="preset-btn" type="button" data-preset="sentic">Sample 1: SenticNet Multiword &amp; Stale-Word Bug</button>
+        <button class="preset-btn" type="button" data-preset="negation">Sample 2: Cross-Sentence Negation Bleed</button>
+        <button class="preset-btn" type="button" data-preset="huliu">Sample 3: Negated Hu-Liu &amp; Contraction n't</button>
+      </div>
+      <textarea id="inspectText" placeholder="Paste text to score across legacy and corrected modes...">The service was not bad. Wonderful kindness made my morning bright, with a little patience and a lot of care.</textarea>
+      <div class="controls-grid">
+        <div id="inspectFamilies" class="chip-group"></div>
+        <label class="chip"><input type="checkbox" id="inspectNeg3" checked> Include _neg_3</label>
+        <label class="chip"><input type="checkbox" id="inspectCov" checked> Coverage Hits</label>
+        <label class="chip"><input type="checkbox" id="inspectAfinn"> AFINN-165</label>
+        <button id="analyzeBtn" class="primary-btn" type="button">Analyze Text</button>
+      </div>
+    </div>
+
+    <div id="kpiGrid" class="kpi-grid"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Legacy vs Corrected Differences</h2>
+        <span id="diffBadge" class="pill">0 columns changed</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th class="num">Legacy 1.2.0</th>
+              <th class="num">Corrected 2.0</th>
+              <th class="num">Delta</th>
+              <th>Audited Defect Attribution</th>
+            </tr>
+          </thead>
+          <tbody id="diffTableBody">
+            <tr><td colspan="5" class="status-msg">Click Analyze Text to inspect column differences.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Full Feature Matrix</h2>
+        <span id="allCountBadge" class="pill">0 features</span>
+      </div>
+      <div class="filter-bar">
+        <input id="featureSearch" type="text" placeholder="Filter by feature name...">
+        <select id="familyFilter"><option value="all">All families</option></select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Family</th>
+              <th>Slice</th>
+              <th class="num">Legacy</th>
+              <th class="num">Corrected</th>
+            </tr>
+          </thead>
+          <tbody id="allTableBody">
+            <tr><td colspan="5" class="status-msg">No run yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-batch" class="panel">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Batch Corpus Configuration</h2>
+        <span id="batchStatus" class="status-msg">Ready for local directory or Parquet/CSV/TSV/JSONL table</span>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="batchInput">Input Directory or Table Path</label>
+          <input id="batchInput" type="text" placeholder="corpus_pydoc/n200 or dataset.parquet">
+        </div>
+        <div class="field">
+          <label for="batchOutput">Output File Path</label>
+          <input id="batchOutput" type="text" placeholder="out_seance.parquet">
+        </div>
+        <div class="field">
+          <label for="batchMode">Scoring Mode</label>
+          <select id="batchMode">
+            <option value="corrected" selected>Corrected (Bug-Fixed SEANCE 2.0)</option>
+            <option value="legacy">Legacy (Byte-Exact SEANCE 1.2.0)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="batchFmt">Output Format</label>
+          <select id="batchFmt">
+            <option value="auto" selected>Auto from extension</option>
+            <option value="parquet">Parquet (ZSTD compressed)</option>
+            <option value="csv.gz">Gzipped CSV (.csv.gz)</option>
+            <option value="csv">CSV</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="batchWorkers">CPU Workers (<span id="workerLabel">6</span> max)</label>
+          <input id="batchWorkers" type="range" min="1" max="6" value="6">
+        </div>
+        <div class="field">
+          <label for="batchTextCol">Table Text Column (optional)</label>
+          <input id="batchTextCol" type="text" placeholder="Auto-detect (text, body, content...)">
+        </div>
+      </div>
+
+      <div class="controls-grid" style="margin-top: 16px;">
+        <div id="batchFamilies" class="chip-group"></div>
+      </div>
+      <div class="controls-grid">
+        <label class="chip"><input type="checkbox" id="batchFloat32" checked> float32 Parquet</label>
+        <label class="chip"><input type="checkbox" id="batchNeg3" checked> Include _neg_3</label>
+        <label class="chip"><input type="checkbox" id="batchCov"> Coverage Hits</label>
+        <label class="chip"><input type="checkbox" id="batchAfinn"> AFINN-165</label>
+        <label class="chip"><input type="checkbox" id="batchManifest" checked> Write JSON Manifest</label>
+        <label class="chip"><input type="checkbox" id="batchDiff"> Write Diff Report</label>
+        <button id="runBatchBtn" class="primary-btn" type="button">Run Batch Job</button>
+      </div>
+    </div>
+
+    <div id="batchResultCard" class="card" style="display: none;">
+      <div class="card-header">
+        <h2 class="card-title">Batch Execution Summary</h2>
+        <span id="batchResultBadge" class="pill ok">Done</span>
+      </div>
+      <div id="batchKpiGrid" class="kpi-grid"></div>
+      <pre id="batchDiffPreview" class="report-box" style="display: none;"></pre>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Derivative of SEANCE 1.2.0 · Crossley, Kyle, &amp; McNamara (2017), <em>Behavior Research Methods</em> 49(3), 803–821</span>
+    <span>Licensed CC BY-NC-SA 4.0 · Runs strictly offline on 127.0.0.1</span>
+  </footer>
+</div>
+
+<script>
+const FAMILIES = [
+  ["galc", "GALC"],
+  ["emolex", "EmoLex"],
+  ["anew", "ANEW"],
+  ["sentic", "SenticNet"],
+  ["vader", "VADER"],
+  ["huliu", "Hu-Liu"],
+  ["gi", "General Inquirer"],
+  ["lasswell", "Lasswell"],
+];
+
+const PRESETS = {
+  sentic: "I need a little patience and a lot of care. That was very good.",
+  negation: "The service was not bad. Wonderful kindness made my morning bright.",
+  huliu: "She didn't enjoy the dull film, though the ending wasn't terrible.",
+};
+
+let lastAllRows = [];
+
+function renderFamilyChips(containerId) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = "";
+  for (const [id, label] of FAMILIES) {
+    const lbl = document.createElement("label");
+    lbl.className = "chip";
+    lbl.innerHTML = `<input type="checkbox" value="${id}" checked> ${label}`;
+    el.appendChild(lbl);
+  }
+}
+
+function getCheckedFamilies(containerId) {
+  return Array.from(document.querySelectorAll(`#${containerId} input:checked`)).map(i => i.value);
+}
+
+function fmtNum(v) {
+  if (typeof v !== "number" || Number.isNaN(v)) return "0";
+  if (Number.isInteger(v)) return String(v);
+  return v.toFixed(4);
+}
+
+async function checkHealth() {
+  const pill = document.getElementById("healthPill");
+  try {
+    const res = await fetch("/api/health");
+    const data = await res.json();
+    if (data.lexicons_ready) {
+      pill.textContent = `v${data.version} · Lexicons Ready`;
+      pill.className = "pill ok";
+    } else {
+      pill.textContent = `v${data.version} · Lexicons Missing`;
+      pill.className = "pill alert";
+    }
+    const sel = document.getElementById("familyFilter");
+    for (const [id, label] of FAMILIES) {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = label;
+      sel.appendChild(opt);
+    }
+    const afOpt = document.createElement("option");
+    afOpt.value = "afinn";
+    afOpt.textContent = "AFINN-165";
+    sel.appendChild(afOpt);
+  } catch (e) {
+    pill.textContent = "Server Unreachable";
+    pill.className = "pill alert";
+  }
+}
+
+function renderFilteredRows() {
+  const q = document.getElementById("featureSearch").value.trim().toLowerCase();
+  const fam = document.getElementById("familyFilter").value;
+  const tbody = document.getElementById("allTableBody");
+  const filtered = lastAllRows.filter(r => {
+    if (fam !== "all" && r.family !== fam) return false;
+    if (q && !r.feature.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  document.getElementById("allCountBadge").textContent = `${filtered.length} features`;
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="status-msg">No matching features.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filtered.slice(0, 500).map(r => `
+    <tr>
+      <td><code>${r.feature}</code></td>
+      <td>${r.family}</td>
+      <td>${r.variant}</td>
+      <td class="num">${fmtNum(r.legacy)}</td>
+      <td class="num">${fmtNum(r.corrected)}</td>
+    </tr>
+  `).join("");
+}
+
+async function runInspect() {
+  const btn = document.getElementById("analyzeBtn");
+  const status = document.getElementById("inspectStatus");
+  const families = getCheckedFamilies("inspectFamilies");
+  if (!families.length) {
+    status.textContent = "Select at least one lexicon family.";
+    status.className = "status-msg err";
+    return;
+  }
+  btn.disabled = true;
+  status.textContent = "Scoring...";
+  status.className = "status-msg";
+  try {
+    const res = await fetch("/api/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: document.getElementById("inspectText").value,
+        families,
+        include_neg3: document.getElementById("inspectNeg3").checked,
+        with_coverage: document.getElementById("inspectCov").checked,
+        addons: document.getElementById("inspectAfinn").checked ? ["afinn"] : [],
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Inspect failed");
+
+    const kpiGrid = document.getElementById("kpiGrid");
+    kpiGrid.innerHTML = data.summary_cards.map(c => {
+      const changed = Math.abs(c.delta) > 1e-9;
+      return `
+        <div class="kpi-card">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-val">${fmtNum(c.corrected)}</div>
+          <div class="kpi-sub">
+            legacy ${fmtNum(c.legacy)}
+            <span class="delta-badge ${changed ? "delta-changed" : "delta-same"}">
+              ${c.delta >= 0 ? "+" : ""}${fmtNum(c.delta)}
+            </span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const diffBadge = document.getElementById("diffBadge");
+    diffBadge.textContent = `${data.n_changed} of ${data.n_features} changed`;
+    diffBadge.className = data.n_changed > 0 ? "pill alert" : "pill ok";
+
+    const diffBody = document.getElementById("diffTableBody");
+    if (!data.diffs.length) {
+      diffBody.innerHTML = `<tr><td colspan="5" class="status-msg">Legacy and Corrected modes match identically on this text.</td></tr>`;
+    } else {
+      diffBody.innerHTML = data.diffs.map(d => `
+        <tr>
+          <td><code>${d.feature}</code></td>
+          <td class="num">${fmtNum(d.legacy)}</td>
+          <td class="num">${fmtNum(d.corrected)}</td>
+          <td class="num"><span class="delta-badge delta-changed">${d.delta >= 0 ? "+" : ""}${fmtNum(d.delta)}</span></td>
+          <td>${d.cause}</td>
+        </tr>
+      `).join("");
+    }
+
+    lastAllRows = data.rows;
+    renderFilteredRows();
+    status.textContent = `Scored ${data.nwords} tokens across ${data.n_features} columns`;
+  } catch (e) {
+    status.textContent = e.message;
+    status.className = "status-msg err";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runBatch() {
+  const btn = document.getElementById("runBatchBtn");
+  const status = document.getElementById("batchStatus");
+  const families = getCheckedFamilies("batchFamilies");
+  if (!families.length) {
+    status.textContent = "Select at least one lexicon family.";
+    status.className = "status-msg err";
+    return;
+  }
+  btn.disabled = true;
+  status.className = "status-msg";
+  status.textContent = "Submitting batch job...";
+  try {
+    const res = await fetch("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input_path: document.getElementById("batchInput").value,
+        outfile: document.getElementById("batchOutput").value,
+        mode: document.getElementById("batchMode").value,
+        fmt: document.getElementById("batchFmt").value,
+        workers: Number(document.getElementById("batchWorkers").value),
+        text_col: document.getElementById("batchTextCol").value || null,
+        families,
+        use_float32: document.getElementById("batchFloat32").checked,
+        include_neg3: document.getElementById("batchNeg3").checked,
+        with_coverage: document.getElementById("batchCov").checked,
+        addons: document.getElementById("batchAfinn").checked ? ["afinn"] : [],
+        write_manifest: document.getElementById("batchManifest").checked,
+        write_diff_report: document.getElementById("batchDiff").checked,
+      }),
+    });
+    const start = await res.json();
+    if (!res.ok) throw new Error(start.error || "Failed to start job");
+
+    status.textContent = `Job ${start.job_id} running...`;
+    while (true) {
+      await new Promise(r => setTimeout(r, 400));
+      const jr = await fetch(`/api/jobs/${start.job_id}`);
+      const jd = await jr.json();
+      if (jd.status === "running") continue;
+      if (jd.status === "error") throw new Error(jd.error || "Batch job failed");
+
+      const resCard = document.getElementById("batchResultCard");
+      resCard.style.display = "block";
+      document.getElementById("batchKpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Documents</div><div class="kpi-val">${jd.n_docs}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Throughput</div><div class="kpi-val">${jd.docs_per_sec} docs/s</div></div>
+        <div class="kpi-card"><div class="kpi-label">Elapsed</div><div class="kpi-val">${jd.elapsed_seconds} s</div></div>
+        <div class="kpi-card"><div class="kpi-label">Output Size</div><div class="kpi-val">${(jd.output_bytes / 1024).toFixed(1)} KB</div></div>
+      `;
+      const prev = document.getElementById("batchDiffPreview");
+      if (jd.diff_report_preview) {
+        prev.style.display = "block";
+        prev.textContent = jd.diff_report_preview;
+      } else {
+        prev.style.display = "none";
+      }
+      status.textContent = `Completed ${jd.n_docs} documents (${jd.outfile})`;
+      break;
+    }
+  } catch (e) {
+    status.textContent = e.message;
+    status.className = "status-msg err";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.getElementById("inspectText").value = PRESETS[btn.dataset.preset] || "";
+    runInspect();
+  });
+});
+
+document.getElementById("themeToggle").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+});
+
+document.getElementById("batchWorkers").addEventListener("input", e => {
+  document.getElementById("workerLabel").textContent = e.target.value;
+});
+
+document.getElementById("analyzeBtn").addEventListener("click", runInspect);
+document.getElementById("runBatchBtn").addEventListener("click", runBatch);
+document.getElementById("featureSearch").addEventListener("input", renderFilteredRows);
+document.getElementById("familyFilter").addEventListener("change", renderFilteredRows);
+document.getElementById("inspectText").addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") runInspect();
+});
+
+renderFamilyChips("inspectFamilies");
+renderFamilyChips("batchFamilies");
+checkHealth();
+</script>
+</body>
+</html>

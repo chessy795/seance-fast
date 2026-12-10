@@ -12,11 +12,14 @@ If you use this tool in academic work, please cite the original SEANCE paper:
 
 Licensed under **CC BY-NC-SA 4.0** (Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International), matching SEANCE 1.2.0.
 
+Because upstream lexicon files bundled in SEANCE 1.2.0 (`original/data_files/`: ANEW, NRC EmoLex, Harvard General Inquirer, SenticNet, GALC) carry separate academic or non-commercial research restrictions, `seance_fast` keeps its codebase decoupled from raw lexicon distribution. Point `--data-dir` (or place `original/data_files/` beside this package) to your own copy of SEANCE 1.2.0. Never redistribute private Reddit or TripAdvisor corpora.
+
 ## Key Features
 
 - **Legacy mode (default, `--mode legacy`)**: Reproduces SEANCE 1.2.0 output byte-for-byte on the 8 lexicon families (GALC, EmoLex/NRC, ANEW, SenticNet, VADER, Hu-Liu, General Inquirer, Lasswell) across All Words and Negation-Controlled (`_neg_3`) variants (498 columns).
 - **Corrected mode (`--mode corrected`, opt-in)**: Fixes SenticNet n-gram off-by-one and end-of-document cascades, sentence-aware negation boundaries, unified `n't` negator handling, Hu-Liu `_neg_3` slice denominator, and RFC 4180 CSV quoting. Supports `--diff-report` to quantify changes against legacy mode.
-- **Scale & compact outputs**: Up to 6-worker multiprocessing (`--workers 6`), direct `.csv`/`.tsv`/`.parquet`/`.jsonl` table inputs (`--text-col`, `--id-col`), `--families` subsetting, `--no-neg3`, `--with-coverage`, and ZSTD `--format parquet --float32` (20× smaller than CSV).
+- **Scale & compact outputs**: Up to 6-worker multiprocessing (`--workers 6`), direct `.csv`/`.tsv`/`.parquet`/`.jsonl` table inputs (`--text-col`, `--id-col`), `--families` subsetting, `--no-neg3`, `--with-coverage`, streaming ZSTD `--format parquet --float32` (20× smaller than CSV), and `--manifest` JSON SHA-256 provenance.
+- **Offline editorial Web UI**: Stdlib-served local workbench (`python -X utf8 -m seance_fast.ui`) with live legacy-vs-corrected text inspection, defect attribution, and batch corpus execution (zero network egress).
 - **Opt-in modern addons (offline / local-only)**: `--addons afinn,ddr,zeroshot` and `--custom-vad <tsv_path>` (for Warriner et al. 2013 or NRC-VAD v2.1 norms). HuggingFace models load strictly with `local_files_only=True`.
 
 ## Scope Note (POS Slices & Components C1–C20)
@@ -26,11 +29,14 @@ POS-filtered slices (`_nouns`, `_verbs`, `_adjectives`, `_adverbs` and their `_n
 ## Usage
 
 ```bash
+# Launch offline editorial Web UI (opens http://127.0.0.1:8765/)
+python -X utf8 -m seance_fast.ui
+
 # Byte-exact legacy mode on a directory of .txt files
 python -X utf8 -m seance_fast <input_dir> <output.csv>
 
-# Multi-core Parquet input -> compact float32 ZSTD Parquet output
-python -X utf8 -m seance_fast corpus.parquet out.parquet --workers 6 --float32
+# Multi-core Parquet input -> compact float32 ZSTD Parquet output + manifest
+python -X utf8 -m seance_fast corpus.parquet out.parquet --workers 6 --float32 --manifest out.manifest.json
 
 # Corrected mode with coverage counts and legacy-vs-corrected diff report
 python -X utf8 -m seance_fast <input_dir> out_corr.csv --mode corrected --workers 6 --with-coverage --diff-report diff.txt
