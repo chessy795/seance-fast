@@ -956,7 +956,7 @@ function renderSwissSvg(diffs) {
     return;
   }
   const maxAbs = Math.max(...top.map(d => d.abs_delta), 1e-6);
-  const w = 440, rowH = 26, padL = 152, padR = 64, mid = padL + (w - padL - padR) / 2, halfW = (w - padL - padR) / 2 - 4;
+  const w = 470, rowH = 26, padL = 182, padR = 64, mid = padL + (w - padL - padR) / 2, halfW = (w - padL - padR) / 2 - 4;
   const h = top.length * rowH + 12;
   const bars = top.map((d, i) => {
     const y = 6 + i * rowH;
@@ -965,7 +965,7 @@ function renderSwissSvg(diffs) {
     const fill = d.delta >= 0 ? "var(--ink)" : "var(--orange)";
     const sign = d.delta >= 0 ? "+" : "";
     return `
-      <text x="${padL - 6}" y="${y + 16}" text-anchor="end" fill="var(--ink)" font-size="11" font-family="ui-monospace, Consolas, monospace">${esc(d.feature.slice(0, 21))}</text>
+      <text x="${padL - 6}" y="${y + 16}" text-anchor="end" fill="var(--ink)" font-size="11" font-family="ui-monospace, Consolas, monospace">${esc(d.feature.slice(0, 26))}</text>
       <rect x="${x}" y="${y + 6}" width="${bw}" height="12" rx="1" fill="${fill}"></rect>
       <text x="${w - 2}" y="${y + 16}" text-anchor="end" fill="${fill}" font-size="10.5" font-weight="600" font-family="ui-monospace, Consolas, monospace">${sign}${d.delta.toFixed(4)}</text>
     `;
