@@ -18,9 +18,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir", default=None, help="Path to SEANCE data_files directory")
     p.add_argument(
         "--mode",
-        choices=["legacy", "corrected"],
+        choices=["legacy", "corrected", "revised"],
         default="legacy",
-        help="Scoring mode: legacy (byte-exact SEANCE 1.2.0) or corrected (opt-in bug fixes)",
+        help="Scoring mode: legacy (1.2.0 Exact) or revised/corrected (sentence-bounded & fixed spans)",
     )
     p.add_argument(
         "--workers",

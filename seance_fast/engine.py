@@ -250,6 +250,8 @@ class SeanceEngine:
         ddr_model: str = DEFAULT_DDR_MODEL,
         zeroshot_model: str = DEFAULT_ZEROSHOT_MODEL,
     ) -> None:
+        if mode == "revised":
+            mode = "corrected"
         if mode not in ("legacy", "corrected"):
             raise ValueError(f"Unsupported mode: {mode}")
         self.lex = lexicons
@@ -942,6 +944,8 @@ def process_corpus(
     manifest_path: str | os.PathLike[str] | None = None,
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> tuple[int, float]:
+    if mode == "revised":
+        mode = "corrected"
     n_workers = min(max(1, workers), MAX_WORKERS)
     out_fmt = infer_output_format(outfile, fmt)
     norm_fams = normalize_families(families)

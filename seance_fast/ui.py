@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -109,12 +110,12 @@ def _classify_feature_family(col: str) -> tuple[str, str]:
 def _attribute_defect(col: str) -> str:
     fam, variant = _classify_feature_family(col)
     if fam == "sentic":
-        return "Defect #4: SenticNet n-gram off-by-one & stale-word cascade"
+        return "SenticNet 2–5-gram span & tail-token handling"
     if fam == "huliu" and variant == "_neg_3":
-        return "Defect #11: Hu-Liu _neg_3 slice denominator (plus #5/#7 negation)"
+        return "Hu-Liu _neg_3 slice-length normalization & negation scope"
     if variant == "_neg_3":
-        return "Defects #5 & #7: Sentence-boundary stop & unified n't negator"
-    return "Token / normalization difference"
+        return "Sentence-bounded _neg_3 scope & unified n't"
+    return "Tokenization / normalization difference"
 
 
 def trace_negation_tokens(raw_text: str, limit: int = 160) -> list[dict[str, Any]]:
@@ -284,6 +285,13 @@ def _browse_os_dialog(kind: str, default_ext: str = ".parquet") -> str:
                     file_types=ftypes,
                 )
                 return res if isinstance(res, str) else (res[0] if res else "")
+            if kind == "results":
+                res = win.create_file_dialog(
+                    webview.OPEN_DIALOG,
+                    allow_multiple=False,
+                    file_types=("Scored SEANCE outputs (*.parquet;*.csv;*.csv.gz)", "All files (*.*)"),
+                )
+                return res[0] if res else ""
             ftypes = (
                 ("VAD TSV (*.tsv;*.txt;*.csv)",)
                 if kind == "vad"
@@ -329,6 +337,18 @@ def _browse_os_dialog(kind: str, default_ext: str = ".parquet") -> str:
                     )
                     or ""
                 )
+            if kind == "results":
+                return (
+                    filedialog.askopenfilename(
+                        parent=root,
+                        title="Select Scored SEANCE Results (.parquet / .csv)",
+                        filetypes=[
+                            ("Scored outputs", "*.parquet *.csv *.csv.gz"),
+                            ("All files", "*.*"),
+                        ],
+                    )
+                    or ""
+                )
             return (
                 filedialog.askopenfilename(
                     parent=root,
@@ -342,6 +362,270 @@ def _browse_os_dialog(kind: str, default_ext: str = ".parquet") -> str:
             )
         finally:
             root.destroy()
+
+
+def _read_table_any(path: Path):
+    import pandas as pd
+
+    name = path.name.lower()
+    if name.endswith(".parquet"):
+        df = pd.read_parquet(path)
+    elif name.endswith(".tsv"):
+        df = pd.read_csv(path, sep="\t", encoding="utf-8")
+    elif name.endswith(".csv") or name.endswith(".csv.gz"):
+        df = pd.read_csv(path, encoding="utf-8", skipinitialspace=True)
+    elif name.endswith(".jsonl"):
+        df = pd.read_json(path, lines=True)
+    else:
+        raise ValueError(f"Unsupported results/table file: {path}")
+    df.columns = [str(c).strip() for c in df.columns]
+    return df
+
+
+def _two_sided_t_p(t_val: float, df_dof: float) -> float:
+    if not math.isfinite(t_val):
+        return 1.0
+    try:
+        from scipy.stats import t as student_t  # optional in slim frozen exe
+
+        return float(2.0 * student_t.sf(abs(t_val), max(df_dof, 1.0)))
+    except Exception:
+        return float(math.erfc(abs(t_val) / math.sqrt(2.0)))
+
+
+def analyze_corpus_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Compute APA descriptives, histogram, coverage audit, and optional 2-group comparison."""
+    import numpy as np
+    import pandas as pd
+
+    raw_res = str(payload.get("results_path") or "").strip()
+    if not raw_res:
+        raise ValueError("results_path is required.")
+    res_p = Path(raw_res)
+    if not res_p.is_file():
+        raise FileNotFoundError(f"Results file not found: {res_p}")
+
+    df = _read_table_any(res_p)
+    n_docs = len(df)
+    numeric_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
+    if not numeric_cols:
+        raise ValueError("No numeric feature columns found in results file.")
+
+    # Optional source table for grouping columns (label, domain, condition)
+    group_df = df
+    raw_src = str(payload.get("source_path") or "").strip()
+    if raw_src:
+        src_p = Path(raw_src)
+        if src_p.is_file():
+            src_tbl = _read_table_any(src_p)
+            if len(src_tbl) == n_docs:
+                group_df = src_tbl
+
+    ignored_meta = {"filename", "doc_id", "id", "ID", "text", "clean_text", "body", "content", "review"}
+    available_group_cols: list[str] = []
+    for col in group_df.columns:
+        if col in ignored_meta or col.endswith("_hits") or col.endswith("_hits_neg_3"):
+            continue
+        if col in numeric_cols and group_df is df:
+            # Allow integer binary indicators like 0/1 label only if <= 5 distinct values
+            uniq = group_df[col].dropna().nunique()
+            if not (2 <= uniq <= 5 and pd.api.types.is_integer_dtype(group_df[col])):
+                continue
+        else:
+            uniq = group_df[col].dropna().nunique()
+            if not (2 <= uniq <= 8):
+                continue
+        available_group_cols.append(col)
+
+    core_order = [
+        "nwords",
+        "vader_compound",
+        "vader_positive",
+        "vader_negative",
+        "polarity",
+        "pleasantness",
+        "aptitude",
+        "hu_liu_pos_nwords",
+        "hu_liu_neg_nwords",
+        "Valence",
+        "Arousal",
+        "Dominance",
+        "afinn_mean",
+        "custom_vad_valence",
+    ]
+    desc_cols = [c for c in core_order if c in numeric_cols]
+    if not desc_cols:
+        desc_cols = numeric_cols[:10]
+
+    descriptives: list[dict[str, Any]] = []
+    for col in desc_cols:
+        arr = df[col].dropna().to_numpy(dtype=np.float64)
+        if arr.size == 0:
+            continue
+        mean = float(np.mean(arr))
+        sd = float(np.std(arr, ddof=1)) if arr.size > 1 else 0.0
+        q25, mdn, q75 = np.percentile(arr, [25.0, 50.0, 75.0])
+        skew = float(np.mean(((arr - mean) / sd) ** 3)) if sd > 1e-12 else 0.0
+        descriptives.append({
+            "feature": col,
+            "n": int(arr.size),
+            "mean": mean,
+            "sd": sd,
+            "median": float(mdn),
+            "iqr": float(q75 - q25),
+            "min": float(np.min(arr)),
+            "max": float(np.max(arr)),
+            "skew": skew,
+            "zero_pct": float(100.0 * np.mean(arr == 0.0)),
+        })
+
+    # Histogram for requested index
+    hist_col = str(payload.get("hist_col") or "").strip()
+    if hist_col not in numeric_cols:
+        hist_col = next((c for c in ("vader_compound", "polarity", "Valence", "nwords") if c in numeric_cols), numeric_cols[0])
+    h_arr = df[hist_col].dropna().to_numpy(dtype=np.float64)
+    if h_arr.size > 0:
+        counts, edges = np.histogram(h_arr, bins=20)
+        h_mean = float(np.mean(h_arr))
+        h_sd = float(np.std(h_arr, ddof=1)) if h_arr.size > 1 else 0.0
+        h_mdn = float(np.median(h_arr))
+        h_skew = float(np.mean(((h_arr - h_mean) / h_sd) ** 3)) if h_sd > 1e-12 else 0.0
+        h_zero = float(100.0 * np.mean(h_arr == 0.0))
+    else:
+        counts, edges = np.zeros(1, dtype=int), np.array([0.0, 1.0])
+        h_mean = h_sd = h_mdn = h_skew = h_zero = 0.0
+
+    histogram = {
+        "feature": hist_col,
+        "n": int(h_arr.size),
+        "counts": [int(x) for x in counts],
+        "edges": [float(x) for x in edges],
+        "mean": h_mean,
+        "sd": h_sd,
+        "median": h_mdn,
+        "skew": h_skew,
+        "zero_pct": h_zero,
+    }
+
+    # Lexicon Coverage Audit
+    cov_specs = [
+        ("ANEW", "anew_hits", ("Valence", "Arousal", "Dominance")),
+        ("SenticNet", "sentic_hits", ("polarity", "pleasantness")),
+        ("Hu-Liu", "hu_liu_hits", ("hu_liu_pos_nwords", "hu_liu_neg_nwords")),
+        ("VADER", None, ("vader_positive", "vader_negative")),
+        ("GALC", "galc_hits", ("Positive_GALC", "Negative_GALC")),
+        ("GI/NRC/Lasswell", "listdict_hits", ("Positiv_GI", "Positive_NRC")),
+        ("AFINN-165", "afinn_hits", ("afinn_sum",)),
+        ("Custom VAD", "custom_vad_hits", ("custom_vad_valence",)),
+    ]
+    coverage: list[dict[str, Any]] = []
+    for label, hit_col, fallback_cols in cov_specs:
+        if hit_col and hit_col in df.columns:
+            vals = df[hit_col].fillna(0.0).to_numpy(dtype=np.float64)
+            coverage.append({
+                "family": label,
+                "pct_nonzero": float(100.0 * np.mean(vals > 0.0)),
+                "mean_hits": float(np.mean(vals)),
+                "has_exact_hits": True,
+            })
+        else:
+            present = [c for c in fallback_cols if c in df.columns]
+            if present:
+                sub = df[present].fillna(0.0).abs().to_numpy(dtype=np.float64)
+                nz = np.any(sub > 0.0, axis=1)
+                coverage.append({
+                    "family": label,
+                    "pct_nonzero": float(100.0 * np.mean(nz)),
+                    "mean_hits": None,
+                    "has_exact_hits": False,
+                })
+
+    # Optional 2-group Welch t + Cohen's d + BH-FDR comparison
+    req_gcol = str(payload.get("group_col") or "").strip()
+    if req_gcol not in available_group_cols:
+        req_gcol = next((c for c in ("label", "sentiment", "domain", "condition") if c in available_group_cols), "")
+        if not req_gcol and available_group_cols:
+            req_gcol = available_group_cols[0]
+
+    group_comparison = None
+    if req_gcol:
+        s_grp = group_df[req_gcol]
+        vc = s_grp.dropna().value_counts()
+        if len(vc) >= 2:
+            g_a, g_b = vc.index[0], vc.index[1]
+            m_a = (s_grp == g_a).to_numpy()
+            m_b = (s_grp == g_b).to_numpy()
+            n_a, n_b = int(m_a.sum()), int(m_b.sum())
+            if n_a >= 2 and n_b >= 2:
+                raw_tests: list[dict[str, Any]] = []
+                skip = {"filename", "nwords", req_gcol}
+                for col in numeric_cols:
+                    if col in skip or col.endswith("_hits") or "_hits_" in col:
+                        continue
+                    arr_all = df[col].to_numpy(dtype=np.float64)
+                    xa = arr_all[m_a]
+                    xb = arr_all[m_b]
+                    xa = xa[np.isfinite(xa)]
+                    xb = xb[np.isfinite(xb)]
+                    if xa.size < 2 or xb.size < 2:
+                        continue
+                    ma, mb = float(np.mean(xa)), float(np.mean(xb))
+                    va, vb = float(np.var(xa, ddof=1)), float(np.var(xb, ddof=1))
+                    denom_se = math.sqrt(va / xa.size + vb / xb.size)
+                    sp = math.sqrt(((xa.size - 1) * va + (xb.size - 1) * vb) / max(xa.size + xb.size - 2, 1))
+                    if denom_se <= 1e-12 or sp <= 1e-12:
+                        continue
+                    t_val = (mb - ma) / denom_se
+                    # Welch-Satterthwaite degrees of freedom
+                    num_df = (va / xa.size + vb / xb.size) ** 2
+                    den_df = ((va / xa.size) ** 2) / (xa.size - 1) + ((vb / xb.size) ** 2) / (xb.size - 1)
+                    dof = num_df / max(den_df, 1e-12)
+                    p_val = _two_sided_t_p(t_val, dof)
+                    d_val = (mb - ma) / sp
+                    raw_tests.append({
+                        "feature": col,
+                        "mean_a": ma,
+                        "sd_a": math.sqrt(va),
+                        "mean_b": mb,
+                        "sd_b": math.sqrt(vb),
+                        "t_stat": float(t_val),
+                        "p_value": float(p_val),
+                        "cohen_d": float(d_val),
+                        "abs_d": abs(float(d_val)),
+                    })
+                # Benjamini-Hochberg FDR across tested indices
+                m_tests = len(raw_tests)
+                if m_tests > 0:
+                    order = sorted(range(m_tests), key=lambda idx: raw_tests[idx]["p_value"])
+                    q_prev = 1.0
+                    for rank_rev in range(m_tests - 1, -1, -1):
+                        idx = order[rank_rev]
+                        rank = rank_rev + 1
+                        q = min(q_prev, raw_tests[idx]["p_value"] * m_tests / rank)
+                        raw_tests[idx]["q_fdr"] = float(min(1.0, q))
+                        q_prev = q
+                raw_tests.sort(key=lambda r: r["abs_d"], reverse=True)
+                group_comparison = {
+                    "group_col": req_gcol,
+                    "group_a": str(g_a),
+                    "group_b": str(g_b),
+                    "n_a": n_a,
+                    "n_b": n_b,
+                    "n_tested": m_tests,
+                    "rows": raw_tests[:14],
+                }
+
+    return {
+        "results_path": str(res_p),
+        "n_docs": n_docs,
+        "n_columns": len(df.columns),
+        "numeric_cols": numeric_cols,
+        "descriptives": descriptives,
+        "histogram": histogram,
+        "coverage": coverage,
+        "available_group_cols": available_group_cols,
+        "group_comparison": group_comparison,
+    }
 
 
 def _is_inside_original(path: Path) -> bool:
@@ -400,6 +684,7 @@ def _run_batch_job(job_id: str, params: dict[str, Any]) -> None:
                 "elapsed_seconds": round(dt, 4),
                 "docs_per_sec": round((n_docs / dt) if dt > 0 else 0.0, 2),
                 "output_bytes": out_bytes,
+                "input_path": str(params["input_path"]),
                 "outfile": str(out_p),
                 "manifest_path": str(params["manifest_path"]) if params["manifest_path"] else None,
                 "diff_report_path": str(params["diff_report"]) if params["diff_report"] else None,
@@ -424,6 +709,8 @@ def start_batch_job(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         return HTTPStatus.BAD_REQUEST, {"error": "Refusing to write inside original/ reference directory."}
 
     mode = str(payload.get("mode") or "corrected")
+    if mode == "revised":
+        mode = "corrected"
     if mode not in ("legacy", "corrected"):
         return HTTPStatus.BAD_REQUEST, {"error": f"Invalid mode: {mode}"}
 
@@ -593,6 +880,14 @@ class SeanceRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
 
+        if route == "/api/analyze-corpus":
+            try:
+                body = analyze_corpus_payload(payload)
+                self._send_json(HTTPStatus.OK, body)
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
         if route == "/api/jobs":
             try:
                 status, body = start_batch_job(payload)
@@ -623,7 +918,7 @@ def main(argv: list[str] | None = None) -> int:
     server = create_server(host="127.0.0.1", port=args.port)
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/"
-    print(f"SEANCE 2.0 offline UI listening at {url} (Ctrl+C to stop)", flush=True)
+    print(f"SEANCE-Fast offline UI listening at {url} (Ctrl+C to stop)", flush=True)
     if not args.no_open:
         webbrowser.open(url)
     try:

@@ -25,12 +25,12 @@ def make_icon(out_ico: Path) -> None:
         font = ImageFont.truetype("segoeui.ttf", 112)
     except Exception:
         font = ImageFont.load_default()
-    bbox = draw.textbbox((0, 0), "S2", font=font)
+    bbox = draw.textbbox((0, 0), "SF", font=font)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
     draw.text(
         ((size - tw) / 2, (size - th) / 2 - bbox[1] + 6),
-        "S2",
+        "SF",
         fill="#ffffff",
         font=font,
     )
@@ -66,7 +66,7 @@ def main() -> int:
         "--clean",
         "--onedir",
         "--noconsole",
-        "--name", "SEANCE_2_0",
+        "--name", "SEANCE_Fast",
         "--icon", str(ICO_PATH),
         "--distpath", str(dist_dir),
         "--workpath", str(build_dir),
@@ -85,7 +85,7 @@ def main() -> int:
     cmd.append(str(runner))
 
     subprocess.run(cmd, check=True)
-    exe_path = dist_dir / "SEANCE_2_0" / "SEANCE_2_0.exe"
+    exe_path = dist_dir / "SEANCE_Fast" / "SEANCE_Fast.exe"
     assert exe_path.is_file(), f"Missing built exe: {exe_path}"
     chk = subprocess.run([str(exe_path), "--check"], capture_output=True, text=True, check=True)
     print("CHECK OUTPUT:", chk.stdout.strip())

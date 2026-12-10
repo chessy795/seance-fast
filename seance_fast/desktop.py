@@ -13,8 +13,8 @@ from .ui import INDEX_HTML_PATH, create_server, set_webview_window
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="SEANCE_2_0",
-        description="Launch SEANCE 2.0 Desktop Studio.",
+        prog="SEANCE_Fast",
+        description="Launch SEANCE-Fast Desktop Studio.",
     )
     p.add_argument("--browser", action="store_true", help="Open in default web browser instead of native desktop window")
     p.add_argument("--check", action="store_true", help="Verify bundled static UI and lexicon discovery, then exit")
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             has_wv = False
         print(
-            f"SEANCE_2_0 version={__version__} html={has_html} lexicons={has_lex} webview={has_wv} data_dir={dd}",
+            f"SEANCE_Fast version={__version__} html={has_html} lexicons={has_lex} webview={has_wv} data_dir={dd}",
             flush=True,
         )
         return 0 if has_html else 1
@@ -56,10 +56,10 @@ def main(argv: list[str] | None = None) -> int:
                 import webview
 
                 win = webview.create_window(
-                    "SEANCE 2.0 — Sentiment Analysis and Cognition Engine",
+                    "SEANCE-Fast — Psycholinguistic Scoring Instrument",
                     url,
-                    width=1220,
-                    height=820,
+                    width=1260,
+                    height=840,
                     min_size=(960, 680),
                 )
                 set_webview_window(win)
@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
-        print(f"SEANCE 2.0 running at {url} (Ctrl+C to stop)", flush=True)
+        print(f"SEANCE-Fast running at {url} (Ctrl+C to stop)", flush=True)
         webbrowser.open(url)
         srv_thread.join()
     except KeyboardInterrupt:

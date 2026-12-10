@@ -40,7 +40,7 @@ def test_ui_health_inspect_and_batch_job(tmp_path: Path) -> None:
         with _NO_PROXY_OPENER.open(f"{base}/", timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode("utf-8")
-            assert "SEANCE 2.0" in html and "CORPUS RUN" in html
+            assert "SEANCE-Fast" in html and "CORPUS STUDIO" in html
             assert "https://" not in html and "http://" not in html
 
         # 2. Health endpoint
@@ -124,6 +124,53 @@ def test_ui_health_inspect_and_batch_job(tmp_path: Path) -> None:
         assert "SEANCE Legacy vs Corrected Diff Report" in final["diff_report_preview"]
         tbl = pq.read_table(out_pq)
         assert tbl.num_rows == 6
+
+        # 5. Live corpus analytics endpoint returns APA descriptives, histogram, coverage, and 2-group Welch t / d / FDR
+        import pandas as pd
+        src_pq = tmp_path / "src_groups.parquet"
+        pd.DataFrame({
+            "doc_id": [f"d{i}.txt" for i in range(6)],
+            "label": [0, 0, 0, 1, 1, 1],
+            "text": [
+                "bad awful horrible day",
+                "terrible miserable boring movie",
+                "dull sad unpleasant hour",
+                "wonderful joyful great day",
+                "happy cheerful pleasant morning",
+                "lovely kind bright evening",
+            ],
+        }).to_parquet(src_pq, index=False)
+        scored_pq = tmp_path / "scored_groups.parquet"
+        _http_json(
+            f"{base}/api/jobs",
+            {
+                "input_path": str(src_pq),
+                "outfile": str(scored_pq),
+                "mode": "revised",
+                "workers": 1,
+                "use_float32": True,
+                "families": ["vader", "huliu", "anew"],
+                "with_coverage": True,
+                "write_manifest": False,
+            },
+        )
+        for _ in range(50):
+            if scored_pq.is_file():
+                break
+            time.sleep(0.1)
+        analytics = _http_json(
+            f"{base}/api/analyze-corpus",
+            {"results_path": str(scored_pq), "source_path": str(src_pq), "group_col": "label"},
+        )
+        assert analytics["n_docs"] == 6
+        assert len(analytics["descriptives"]) >= 5
+        assert len(analytics["histogram"]["counts"]) == 20
+        assert len(analytics["coverage"]) >= 3
+        gc = analytics["group_comparison"]
+        assert gc is not None and gc["group_col"] == "label"
+        assert gc["n_a"] == 3 and gc["n_b"] == 3
+        assert len(gc["rows"]) > 0
+        assert "q_fdr" in gc["rows"][0] and "cohen_d" in gc["rows"][0]
     finally:
         server.shutdown()
         server.server_close()

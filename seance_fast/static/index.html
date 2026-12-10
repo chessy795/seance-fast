@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SEANCE 2.0 — Psycholinguistic Instrument</title>
+<title>SEANCE-Fast — Psycholinguistic Scoring Instrument</title>
 <style>
   :root {
     --bar-bg: #eceef2;
@@ -19,7 +19,6 @@
     --orange-hover: #c2410c;
     --orange-tint: #fff1e8;
     --ok: #15803d;
-    --ok-tint: #dcfce7;
     --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
     --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   }
@@ -37,7 +36,6 @@
     --orange-hover: #ea580c;
     --orange-tint: #311a0c;
     --ok: #4ade80;
-    --ok-tint: #0f2e1b;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -50,8 +48,6 @@
     line-height: 1.4;
     -webkit-font-smoothing: antialiased;
   }
-
-  /* TOP INSTRUMENT STRIP */
   header.inst-bar {
     height: 44px;
     padding: 0 16px;
@@ -60,39 +56,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     user-select: none;
   }
-  .inst-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .led-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--orange);
-    flex-shrink: 0;
-  }
-  .wordmark {
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: 0.08em;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  .wordmark span { color: var(--muted); font-weight: 500; letter-spacing: 0.02em; margin-left: 6px; font-size: 11.5px; }
+  .inst-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .led-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); flex-shrink: 0; }
+  .wordmark { font-weight: 700; font-size: 13px; letter-spacing: 0.06em; color: var(--ink); white-space: nowrap; }
+  .wordmark span { color: var(--muted); font-weight: 500; letter-spacing: 0.02em; margin-left: 6px; font-size: 11px; }
   .corpus-readout {
     font-family: var(--mono);
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--muted);
     background: var(--sheet-bg);
     border: 1px solid var(--line);
     border-radius: 3px;
     padding: 3px 9px;
-    max-width: 310px;
+    max-width: 280px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -118,15 +97,8 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .mode-tab.active {
-    background: var(--ink);
-    color: var(--sheet-bg);
-  }
-  .inst-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
+  .mode-tab.active { background: var(--ink); color: var(--sheet-bg); }
+  .inst-right { display: flex; align-items: center; gap: 8px; }
   .status-readout {
     font-family: var(--mono);
     font-size: 11px;
@@ -137,12 +109,7 @@
     gap: 6px;
     white-space: nowrap;
   }
-  .status-led {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ok);
-  }
+  .status-led { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
   .status-led.bad { background: var(--orange); }
   button.util-btn {
     height: 28px;
@@ -158,15 +125,11 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    white-space: nowrap;
   }
   button.util-btn:hover { border-color: var(--ink); }
 
-  /* SPLIT-PANE JAMOVI WORKBENCH */
-  .workbench {
-    display: flex;
-    height: calc(100vh - 44px);
-    min-height: 640px;
-  }
+  .workbench { display: flex; height: calc(100vh - 44px); min-height: 640px; }
   aside.rack {
     width: 356px;
     flex-shrink: 0;
@@ -176,33 +139,11 @@
     flex-direction: column;
     overflow: hidden;
   }
-  .rack-scroll {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0;
-  }
-  .rack-sec {
-    padding: 11px 14px;
-    border-bottom: 1px solid var(--line);
-  }
-  .rack-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 7px;
-  }
-  .rack-label {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-  .link-row {
-    display: flex;
-    gap: 8px;
-  }
+  .rack-scroll { flex: 1; overflow-y: auto; }
+  .rack-sec { padding: 11px 14px; border-bottom: 1px solid var(--line); }
+  .rack-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+  .rack-label { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+  .link-row { display: flex; gap: 8px; }
   button.link-btn {
     border: none;
     background: none;
@@ -216,15 +157,9 @@
     text-underline-offset: 2px;
   }
   button.link-btn:hover { color: var(--orange); }
-
-  .btn-strip {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-    margin-bottom: 7px;
-  }
+  .btn-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 7px; }
   button.hair-btn {
-    height: 29px;
+    height: 28px;
     border: 1px solid var(--line);
     border-radius: 3px;
     background: var(--sheet-bg);
@@ -232,15 +167,15 @@
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    padding: 0 6px;
+    padding: 0 8px;
     white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
   }
   button.hair-btn:hover { border-color: var(--ink); }
-  button.hair-btn.active {
-    background: var(--ink);
-    color: var(--sheet-bg);
-    border-color: var(--ink);
-  }
+  button.hair-btn.active { background: var(--ink); color: var(--sheet-bg); border-color: var(--ink); }
 
   input[type="text"], textarea, select {
     width: 100%;
@@ -254,18 +189,9 @@
     margin-bottom: 6px;
   }
   input[type="text"]:last-child, textarea:last-child { margin-bottom: 0; }
-  textarea {
-    font-family: var(--sans);
-    font-size: 12.5px;
-    line-height: 1.45;
-    resize: vertical;
-  }
-  input[type="range"] {
-    width: 100%;
-    accent-color: var(--orange);
-    cursor: pointer;
-    margin: 2px 0 0;
-  }
+  textarea { font-family: var(--sans); font-size: 12.5px; line-height: 1.45; resize: vertical; }
+  input[type="range"] { width: 100%; accent-color: var(--orange); cursor: pointer; margin: 2px 0 0; }
+
   .seg-bar {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -275,7 +201,6 @@
     overflow: hidden;
     margin-bottom: 7px;
   }
-  .seg-bar.seg-3 { grid-template-columns: repeat(3, 1fr); }
   .seg-opt {
     border: none;
     border-right: 1px solid var(--line);
@@ -287,15 +212,9 @@
     cursor: pointer;
   }
   .seg-opt:last-child { border-right: none; }
-  .seg-opt.active {
-    background: var(--ink);
-    color: var(--sheet-bg);
-  }
-  .lex-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
-  }
+  .seg-opt.active { background: var(--ink); color: var(--sheet-bg); }
+
+  .lex-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   label.tog {
     display: flex;
     align-items: center;
@@ -311,23 +230,10 @@
     white-space: nowrap;
   }
   label.tog input { margin: 0; accent-color: var(--orange); }
-  .opt-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    margin-bottom: 7px;
-  }
-  .vad-row {
-    display: flex;
-    gap: 5px;
-    align-items: center;
-  }
+  .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 7px; }
+  .vad-row { display: flex; gap: 5px; align-items: center; }
   .vad-row input { flex: 1; margin-bottom: 0; }
-  .rack-foot {
-    padding: 11px 14px;
-    border-top: 1px solid var(--line);
-    background: var(--rack-bg);
-  }
+  .rack-foot { padding: 11px 14px; border-top: 1px solid var(--line); background: var(--rack-bg); }
   button.run-cta {
     width: 100%;
     height: 40px;
@@ -348,20 +254,10 @@
   button.run-cta:hover { background: var(--orange-hover); }
   button.run-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
-  /* RIGHT LIVE LAB SHEET */
-  main.sheet {
-    flex: 1;
-    min-width: 0;
-    overflow-y: auto;
-    padding: 16px 24px 24px;
-    background: var(--sheet-bg);
-  }
+  main.sheet { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 24px 28px; background: var(--sheet-bg); }
   .sheet-panel { display: none; }
   .sheet-panel.active { display: block; }
-  .rack-panel { display: none; }
-  .rack-panel.active { display: block; }
 
-  /* Hairline Metric Readout Strip */
   .readout-strip {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -369,57 +265,18 @@
     border-bottom: 1px solid var(--line);
     margin-bottom: 10px;
   }
-  .readout-cell {
-    padding: 9px 12px;
-    border-right: 1px solid var(--line);
-  }
+  .readout-cell { padding: 9px 12px; border-right: 1px solid var(--line); }
   .readout-cell:last-child { border-right: none; }
-  .ro-lbl {
-    font-family: var(--mono);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-  .ro-val {
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 18px;
-    font-weight: 700;
-    margin-top: 2px;
-    color: var(--ink);
-  }
-  .ro-sub {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 1px;
-  }
+  .ro-lbl { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+  .ro-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; margin-top: 2px; color: var(--ink); }
+  .ro-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 1px; }
   .ro-sub.delta { color: var(--orange); font-weight: 600; }
 
-  .prog-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 6px;
-  }
-  .prog-bar {
-    width: 100%;
-    height: 4px;
-    background: var(--line);
-    margin-bottom: 16px;
-    overflow: hidden;
-  }
-  .prog-fill {
-    width: 0%;
-    height: 100%;
-    background: var(--orange);
-    transition: width 140ms linear;
-  }
+  .prog-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .prog-actions { display: flex; gap: 6px; align-items: center; }
+  .prog-bar { width: 100%; height: 4px; background: var(--line); margin-bottom: 16px; overflow: hidden; }
+  .prog-fill { width: 0%; height: 100%; background: var(--orange); transition: width 140ms linear; }
 
-  /* APA Booktabs Scientific Tables */
   .sheet-section-title {
     margin: 0 0 8px;
     font-size: 13px;
@@ -429,19 +286,17 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
-  .sheet-section-sub {
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--muted);
-  }
+  .sheet-section-sub { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--muted); }
+
   table.booktabs {
     width: 100%;
     border-collapse: collapse;
     border-top: 2px solid var(--line-strong);
     border-bottom: 2px solid var(--line-strong);
-    font-size: 12.5px;
+    font-size: 12.2px;
     font-variant-numeric: tabular-nums;
     margin-bottom: 16px;
   }
@@ -449,7 +304,7 @@
     text-align: left;
     padding: 6px 8px;
     border-bottom: 1px solid var(--line-strong);
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -458,19 +313,36 @@
     position: sticky;
     top: 0;
   }
-  table.booktabs tbody td {
-    padding: 5px 8px;
-    border-bottom: 1px solid var(--line);
-  }
+  table.booktabs tbody td { padding: 5px 8px; border-bottom: 1px solid var(--line); }
   table.booktabs tbody tr:last-child td { border-bottom: none; }
-  table.booktabs th.num, table.booktabs td.num {
-    text-align: right;
-    font-family: var(--mono);
-    white-space: nowrap;
-  }
+  table.booktabs th.num, table.booktabs td.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
   .delta-txt { color: var(--orange); font-weight: 600; font-family: var(--mono); }
 
-  /* NEGATION SCOPE STRIP */
+  .two-col-charts {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 18px;
+    margin-bottom: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1050px) {
+    .two-col-charts { grid-template-columns: 1fr; }
+  }
+  .chart-frame {
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--surface-subtle);
+    padding: 10px 12px;
+  }
+  .chart-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .chart-toolbar select { width: auto; max-width: 210px; margin-bottom: 0; padding: 4px 6px; font-size: 11px; }
+
   .neg-strip-box {
     border: 1px solid var(--line);
     border-radius: 3px;
@@ -478,49 +350,16 @@
     padding: 9px 11px;
     margin-bottom: 16px;
   }
-  .tok-flow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    align-items: center;
-    margin-top: 6px;
-  }
-  .tok {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    padding: 2px 6px;
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    background: var(--sheet-bg);
-  }
-  .tok.cue {
-    background: var(--ink);
-    color: var(--sheet-bg);
-    border-color: var(--ink);
-    font-weight: 700;
-  }
-  .tok.bleed {
-    border-color: var(--orange);
-    background: var(--orange-tint);
-    color: var(--orange);
-    text-decoration: line-through;
-    font-weight: 700;
-  }
-  .tok.both {
-    color: var(--muted);
-    text-decoration: line-through;
-    opacity: 0.65;
-  }
-  .tok-div {
-    font-family: var(--mono);
-    color: var(--muted);
-    font-weight: 700;
-    padding: 0 2px;
-  }
+  .tok-flow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 6px; }
+  .tok { font-family: var(--mono); font-size: 11.5px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 2px; background: var(--sheet-bg); }
+  .tok.cue { background: var(--ink); color: var(--sheet-bg); border-color: var(--ink); font-weight: 700; }
+  .tok.bleed { border-color: var(--orange); background: var(--orange-tint); color: var(--orange); text-decoration: line-through; font-weight: 700; }
+  .tok.both { color: var(--muted); text-decoration: line-through; opacity: 0.65; }
+  .tok-div { font-family: var(--mono); color: var(--muted); font-weight: 700; padding: 0 2px; }
 
   .inspector-split {
     display: grid;
-    grid-template-columns: 0.92fr 1.08fr;
+    grid-template-columns: 0.94fr 1.06fr;
     gap: 18px;
     align-items: start;
     margin-bottom: 14px;
@@ -533,12 +372,9 @@
     overflow-y: auto;
     border-top: 2px solid var(--line-strong);
     border-bottom: 2px solid var(--line-strong);
+    margin-bottom: 16px;
   }
-  .scroll-table table.booktabs {
-    border-top: none;
-    border-bottom: none;
-    margin-bottom: 0;
-  }
+  .scroll-table table.booktabs { border-top: none; border-bottom: none; margin-bottom: 0; }
   pre.diff-log {
     font-family: var(--mono);
     font-size: 11px;
@@ -548,13 +384,9 @@
     padding: 10px;
     overflow-x: auto;
     max-height: 165px;
-    margin: 0;
+    margin: 0 0 16px;
   }
-  .filter-bar {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
+  .filter-bar { display: flex; gap: 8px; align-items: center; }
   .filter-bar input { width: 200px; margin-bottom: 0; }
   .filter-bar select { width: 140px; margin-bottom: 0; }
   .mono-note { font-family: var(--mono); font-size: 11px; color: var(--muted); }
@@ -571,27 +403,23 @@
 <header class="inst-bar">
   <div class="inst-left">
     <span class="led-dot" aria-hidden="true"></span>
-    <div class="wordmark">SEANCE 2.0 <span>CROSSLEY · KYLE · McNAMARA (2017)</span></div>
+    <div class="wordmark">SEANCE-Fast <span>SEANCE 1.2.0 · CROSSLEY · KYLE · McNAMARA</span></div>
     <div id="topCorpusReadout" class="corpus-readout">No corpus selected</div>
   </div>
   <div class="inst-center" role="tablist">
-    <button class="mode-tab active" data-view="corpus" type="button">CORPUS RUN</button>
-    <button class="mode-tab" data-view="inspector" type="button">BUG INSPECTOR</button>
+    <button class="mode-tab active" data-view="corpus" type="button">CORPUS STUDIO</button>
+    <button class="mode-tab" data-view="inspector" type="button">SCORING INSPECTOR</button>
   </div>
   <div class="inst-right">
     <span id="healthStatus" class="status-readout"><span class="status-led"></span>CHECKING…</span>
-    <button id="themeToggle" class="util-btn" type="button" aria-label="Toggle dark chassis">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
-      THEME
-    </button>
+    <button id="themeToggle" class="util-btn" type="button" aria-label="Toggle dark chassis">THEME</button>
   </div>
 </header>
 
 <div class="workbench">
-  <!-- LEFT INSTRUMENT RACK -->
   <aside class="rack">
-    <!-- RACK PANEL 1: CORPUS RUN CONTROLS -->
-    <div id="rack-corpus" class="rack-panel active" style="display:flex; flex-direction:column; height:100%;">
+    <!-- RACK 1: CORPUS STUDIO CONTROLS -->
+    <div id="rack-corpus" style="display:flex; flex-direction:column; height:100%;">
       <div class="rack-scroll">
         <div class="rack-sec">
           <div class="rack-head">
@@ -603,22 +431,21 @@
             <button id="browseTableBtn" class="hair-btn" type="button">Table…</button>
             <button id="browseSaveBtn" class="hair-btn" type="button">Output…</button>
           </div>
-          <input id="batchInput" type="text" placeholder="Input folder or .parquet/.csv">
+          <input id="batchInput" type="text" placeholder="Input folder or .parquet / .csv">
           <input id="batchOutput" type="text" placeholder="Output path (seance_out.parquet)">
         </div>
 
         <div class="rack-sec">
           <div class="rack-head">
-            <span class="rack-label">02 / Scoring Engine &amp; Format</span>
+            <span class="rack-label">02 / Mode &amp; Output Format</span>
             <span class="mono-note" id="workerReadout">6 workers</span>
           </div>
           <div class="seg-bar" id="modeSeg">
-            <button type="button" class="seg-opt active" data-mode="corrected">Corrected 2.0</button>
-            <button type="button" class="seg-opt" data-mode="legacy">Legacy 1.2.0</button>
+            <button type="button" class="seg-opt active" data-mode="revised">Revised</button>
+            <button type="button" class="seg-opt" data-mode="legacy">1.2.0 Exact</button>
           </div>
-          <div class="seg-bar seg-3" id="fmtSeg">
-            <button type="button" class="seg-opt active" data-fmt="parquet">Parquet</button>
-            <button type="button" class="seg-opt" data-fmt="csv.gz">CSV.gz</button>
+          <div class="seg-bar" id="fmtSeg">
+            <button type="button" class="seg-opt active" data-fmt="parquet">Parquet (ZSTD)</button>
             <button type="button" class="seg-opt" data-fmt="csv">CSV</button>
           </div>
           <input id="batchWorkers" type="range" min="1" max="6" value="6">
@@ -643,10 +470,10 @@
           <div class="opt-grid">
             <label class="tog"><input type="checkbox" id="batchNeg3" checked> Negation (_neg_3)</label>
             <label class="tog"><input type="checkbox" id="batchFloat32" checked> float32 ZSTD</label>
-            <label class="tog"><input type="checkbox" id="batchCov"> Coverage Hits</label>
+            <label class="tog"><input type="checkbox" id="batchCov" checked> Coverage Hits</label>
             <label class="tog"><input type="checkbox" id="batchAfinn"> AFINN-165</label>
             <label class="tog"><input type="checkbox" id="batchManifest" checked> SHA-256 Manifest</label>
-            <label class="tog"><input type="checkbox" id="batchDiff"> Diff Report</label>
+            <label class="tog"><input type="checkbox" id="batchDiff"> Sensitivity Diff</label>
           </div>
           <input id="batchTextCol" type="text" placeholder="Table text column (auto)">
           <div class="vad-row">
@@ -664,17 +491,17 @@
       </div>
     </div>
 
-    <!-- RACK PANEL 2: BUG INSPECTOR CONTROLS -->
-    <div id="rack-inspector" class="rack-panel" style="display:none; flex-direction:column; height:100%;">
+    <!-- RACK 2: SCORING INSPECTOR CONTROLS -->
+    <div id="rack-inspector" style="display:none; flex-direction:column; height:100%;">
       <div class="rack-scroll">
         <div class="rack-sec">
           <div class="rack-head">
-            <span class="rack-label">01 / Diagnostic Cases</span>
+            <span class="rack-label">01 / Sensitivity Specimens</span>
           </div>
           <div class="btn-strip" style="grid-template-columns:1fr; gap:5px; margin-bottom:0;">
-            <button class="hair-btn preset-btn" data-preset="sentic" type="button" style="text-align:left; padding:0 9px;">Bug #4 · SenticNet Multiword Slice</button>
-            <button class="hair-btn preset-btn active" data-preset="negation" type="button" style="text-align:left; padding:0 9px;">Bugs #5/#7 · Cross-Sentence Negation Bleed</button>
-            <button class="hair-btn preset-btn" data-preset="huliu" type="button" style="text-align:left; padding:0 9px;">Bug #11 · Hu-Liu Denominator &amp; n't</button>
+            <button class="hair-btn preset-btn" data-preset="sentic" type="button" style="text-align:left; padding:0 9px;">SenticNet Multiword Span</button>
+            <button class="hair-btn preset-btn active" data-preset="negation" type="button" style="text-align:left; padding:0 9px;">Cross-Sentence Negation Scope</button>
+            <button class="hair-btn preset-btn" data-preset="huliu" type="button" style="text-align:left; padding:0 9px;">Hu-Liu Slice Normalization &amp; n't</button>
           </div>
         </div>
 
@@ -707,29 +534,107 @@
 
   <!-- RIGHT LIVE LAB SHEET -->
   <main class="sheet">
-    <!-- SHEET 1: CORPUS RUN TELEMETRY & REFERENCE SHEET -->
+    <!-- SHEET 1: CORPUS STUDIO + LIVE ANALYTICS -->
     <section id="sheet-corpus" class="sheet-panel active">
       <div class="readout-strip">
-        <div class="readout-cell"><div class="ro-lbl">Documents</div><div id="telDocs" class="ro-val">0</div><div class="ro-sub">waiting for input</div></div>
+        <div class="readout-cell"><div class="ro-lbl">Documents</div><div id="telDocs" class="ro-val">0</div><div id="telDocsSub" class="ro-sub">waiting for corpus</div></div>
         <div class="readout-cell"><div class="ro-lbl">Throughput</div><div id="telRate" class="ro-val">—</div><div class="ro-sub">docs / second</div></div>
         <div class="readout-cell"><div class="ro-lbl">Elapsed</div><div id="telTime" class="ro-val">—</div><div class="ro-sub">wall clock</div></div>
-        <div class="readout-cell"><div class="ro-lbl">Output Size</div><div id="telSize" class="ro-val">—</div><div class="ro-sub">ZSTD Parquet 20× smaller</div></div>
+        <div class="readout-cell"><div class="ro-lbl">Output File</div><div id="telSize" class="ro-val">—</div><div class="ro-sub">ZSTD Parquet 20× smaller</div></div>
       </div>
 
       <div class="prog-line">
-        <span id="batchStatus" class="mono-note">Ready. Select an input folder or table and press RUN CORPUS.</span>
-        <button id="openFolderBtn" class="hair-btn" type="button" style="display:none;">Open Output Folder</button>
+        <span id="batchStatus" class="mono-note">Ready. Run a corpus or open existing Parquet/CSV results to view live analytics.</span>
+        <div class="prog-actions">
+          <button id="loadResultsBtn" class="hair-btn" type="button">Load Results…</button>
+          <button id="openFolderBtn" class="hair-btn" type="button" style="display:none;">Open Folder</button>
+        </div>
       </div>
       <div class="prog-bar"><div id="batchProgressBar" class="prog-fill"></div></div>
 
+      <!-- CORPUS ANALYTICS REPORT (Shown automatically after Batch Run or Load Results) -->
+      <div id="corpusAnalyticsBox" style="display:none;">
+        <div class="two-col-charts">
+          <div class="chart-frame">
+            <div class="chart-toolbar">
+              <strong style="font-size:12px;">Index Distribution</strong>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <select id="histColSelect"></select>
+                <button id="dlHistSvgBtn" class="hair-btn" type="button">SVG</button>
+              </div>
+            </div>
+            <div id="histSvgHost"></div>
+            <div id="histMetaLine" class="mono-note" style="margin-top:5px;"></div>
+          </div>
+
+          <div class="chart-frame">
+            <div class="chart-toolbar">
+              <strong style="font-size:12px;">Lexicon Coverage Audit</strong>
+              <button id="dlCovSvgBtn" class="hair-btn" type="button">SVG</button>
+            </div>
+            <div id="covSvgHost"></div>
+            <div class="mono-note" style="margin-top:5px;">Documents with nonzero match (Orange &lt; 98% coverage)</div>
+          </div>
+        </div>
+
+        <div class="sheet-section-title">
+          <span>Descriptive Statistics (APA Summary)</span>
+          <button id="copyApaBtn" class="hair-btn" type="button">Copy APA CSV</button>
+        </div>
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>Index</th>
+              <th class="num">n</th>
+              <th class="num">M</th>
+              <th class="num">SD</th>
+              <th class="num">Mdn</th>
+              <th class="num">IQR</th>
+              <th class="num">Skew</th>
+              <th class="num">Zero %</th>
+            </tr>
+          </thead>
+          <tbody id="apaDescBody"></tbody>
+        </table>
+
+        <div id="groupSection" style="display:none;">
+          <div class="sheet-section-title">
+            <span id="groupHeading">Group Comparison (Welch t, Cohen d &amp; BH-FDR)</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <select id="groupColSelect" style="width:150px; margin-bottom:0;"></select>
+              <button id="dlGroupSvgBtn" class="hair-btn" type="button">SVG</button>
+            </div>
+          </div>
+          <div class="inspector-split">
+            <div class="chart-frame" id="groupSvgHost"></div>
+            <div class="scroll-table" style="margin-bottom:0;">
+              <table class="booktabs">
+                <thead>
+                  <tr>
+                    <th>Index</th>
+                    <th class="num" id="grpMeanA">M(A)</th>
+                    <th class="num" id="grpMeanB">M(B)</th>
+                    <th class="num">t</th>
+                    <th class="num">q(FDR)</th>
+                    <th class="num">d</th>
+                  </tr>
+                </thead>
+                <tbody id="groupTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SESSION BENCHMARK / RUN LOG -->
       <div class="sheet-section-title">
-        <span>Session Execution Log &amp; Legacy Audit Summary</span>
+        <span>Session Execution Log &amp; Benchmark Baseline</span>
         <span class="sheet-section-sub">498 lexicon-stage columns (All Words + _neg_3)</span>
       </div>
       <table class="booktabs">
         <thead>
           <tr>
-            <th>Run / Stage</th>
+            <th>Run / Reference</th>
             <th>Mode</th>
             <th class="num">Documents</th>
             <th class="num">Throughput (docs/s)</th>
@@ -737,22 +642,22 @@
           </tr>
         </thead>
         <tbody id="sessionTableBody">
-          <tr><td>Baseline SEANCE 1.2.0 (pydoc reference)</td><td>Legacy</td><td class="num">1,000</td><td class="num">9.61</td><td class="num">5.58 MB CSV</td></tr>
-          <tr><td>seance_fast Engine (single-core Python 3.13)</td><td>Legacy byte-exact</td><td class="num">1,000</td><td class="num">262.40</td><td class="num">27.3× speedup</td></tr>
-          <tr><td>seance_fast Streaming Parquet (6 workers)</td><td>Legacy byte-exact</td><td class="num">10,000</td><td class="num">1,885.57</td><td class="num">3.76 MB ZSTD</td></tr>
+          <tr><td>Baseline SEANCE 1.2.0 (pydoc reference)</td><td>1.2.0 Exact</td><td class="num">1,000</td><td class="num">9.61</td><td class="num">5.58 MB CSV</td></tr>
+          <tr><td>SEANCE-Fast Engine (single-core Python 3.13)</td><td>1.2.0 Exact</td><td class="num">1,000</td><td class="num">262.40</td><td class="num">27.3× speedup</td></tr>
+          <tr><td>SEANCE-Fast Streaming Parquet (6 workers)</td><td>1.2.0 Exact</td><td class="num">10,000</td><td class="num">1,885.57</td><td class="num">3.76 MB ZSTD</td></tr>
         </tbody>
       </table>
 
       <div id="diffReportSection" style="display:none;">
         <div class="sheet-section-title">
-          <span>Legacy vs Corrected Corpus Diff Report</span>
-          <span class="sheet-section-sub">Generated alongside output file</span>
+          <span>1.2.0 Exact vs Revised Sensitivity Diff Report</span>
+          <span class="sheet-section-sub">Saved alongside output file</span>
         </div>
         <pre id="batchDiffPreview" class="diff-log"></pre>
       </div>
     </section>
 
-    <!-- SHEET 2: BUG INSPECTOR LAB SHEET -->
+    <!-- SHEET 2: SCORING INSPECTOR -->
     <section id="sheet-inspector" class="sheet-panel">
       <div id="kpiStrip" class="readout-strip"></div>
 
@@ -768,22 +673,22 @@
         <div>
           <div class="sheet-section-title">
             <span>Top Normalized Score Shifts</span>
-            <span class="sheet-section-sub">Corrected − Legacy</span>
+            <span class="sheet-section-sub">Revised − 1.2.0 Exact</span>
           </div>
           <div id="shiftSvg"></div>
         </div>
         <div>
           <div class="sheet-section-title">
-            <span>Legacy vs Corrected Table</span>
+            <span>1.2.0 Exact vs Revised Sensitivity Table</span>
             <span id="diffCountSub" class="sheet-section-sub">0 changes</span>
           </div>
-          <div class="scroll-table">
+          <div class="scroll-table" style="margin-bottom:0;">
             <table class="booktabs">
               <thead>
                 <tr>
                   <th>Index</th>
-                  <th class="num">Legacy</th>
-                  <th class="num">Corrected</th>
+                  <th class="num">1.2.0 Exact</th>
+                  <th class="num">Revised</th>
                   <th class="num">Delta</th>
                 </tr>
               </thead>
@@ -809,8 +714,8 @@
               <th>Feature</th>
               <th>Family</th>
               <th>Slice</th>
-              <th class="num">Legacy 1.2</th>
-              <th class="num">Corrected 2.0</th>
+              <th class="num">1.2.0 Exact</th>
+              <th class="num">Revised</th>
               <th class="num">Delta</th>
             </tr>
           </thead>
@@ -839,11 +744,13 @@ const PRESETS = {
   huliu: "She didn't enjoy the dull film, though the ending wasn't terrible.",
 };
 
-let batchMode = "corrected";
+let batchMode = "revised";
 let batchFmt = "parquet";
 let lastAllRows = [];
+let lastCorpusState = null;
 let inspectGen = 0;
 let batchGen = 0;
+let analyticsGen = 0;
 
 function esc(v) {
   return String(v)
@@ -853,7 +760,7 @@ function esc(v) {
     .replace(/"/g, "&quot;");
 }
 
-async function fetchBounded(url, opts = {}, ms = 15000) {
+async function fetchBounded(url, opts = {}, ms = 25000) {
   const ctrl = new AbortController();
   let timer = null;
   try {
@@ -880,8 +787,7 @@ function switchView(view) {
 
 function renderFamilies() {
   for (const id of ["batchFamilies", "inspectFamilies"]) {
-    const el = document.getElementById(id);
-    el.innerHTML = FAMILIES.map(([fid, label]) =>
+    document.getElementById(id).innerHTML = FAMILIES.map(([fid, label]) =>
       `<label class="tog"><input type="checkbox" value="${esc(fid)}" checked> ${esc(label)}</label>`
     ).join("");
   }
@@ -899,6 +805,18 @@ function updateLexCount() {
 function fmtNum(v) {
   if (typeof v !== "number" || Number.isNaN(v)) return "0";
   return Number.isInteger(v) ? String(v) : v.toFixed(4);
+}
+
+function downloadSvg(hostId, filename) {
+  const svg = document.getElementById(hostId).querySelector("svg");
+  if (!svg) return;
+  const src = new XMLSerializer().serializeToString(svg);
+  const blob = new Blob([src], { type: "image/svg+xml;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 async function checkHealth() {
@@ -925,8 +843,8 @@ async function checkHealth() {
   }
 }
 
-async function browsePath(kind, targetId) {
-  const ext = batchFmt === "parquet" ? ".parquet" : (batchFmt === "csv.gz" ? ".csv.gz" : ".csv");
+async function browsePath(kind, targetId, cb) {
+  const ext = batchFmt === "parquet" ? ".parquet" : ".csv";
   try {
     const res = await fetchBounded("/api/browse", {
       method: "POST",
@@ -935,16 +853,175 @@ async function browsePath(kind, targetId) {
     }, 60000);
     const data = await res.json();
     if (data.path) {
-      document.getElementById(targetId).value = data.path;
+      if (targetId) document.getElementById(targetId).value = data.path;
       if (kind === "dir" || kind === "table") {
         document.getElementById("topCorpusReadout").textContent = data.path;
         if (!document.getElementById("batchOutput").value.trim()) {
           document.getElementById("batchOutput").value = data.path.replace(/[\\/]+$/, "") + "_seance" + ext;
         }
       }
+      if (cb) cb(data.path);
     }
   } catch (e) {
-    document.getElementById("batchStatus").textContent = "File dialog cancelled.";
+    document.getElementById("batchStatus").textContent = "Dialog cancelled.";
+  }
+}
+
+function renderHistogramSvg(h) {
+  const host = document.getElementById("histSvgHost");
+  const w = 430, height = 165, padL = 34, padR = 12, padT = 14, padB = 26;
+  const plotW = w - padL - padR, plotH = height - padT - padB;
+  const maxC = Math.max(...h.counts, 1);
+  const bw = plotW / Math.max(h.counts.length, 1);
+  const lo = h.edges[0], hi = h.edges[h.edges.length - 1], span = Math.max(hi - lo, 1e-9);
+  const xOf = val => padL + ((val - lo) / span) * plotW;
+
+  const bars = h.counts.map((c, i) => {
+    const bh = (c / maxC) * plotH;
+    const x = padL + i * bw + 0.5;
+    const y = padT + plotH - bh;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bw - 1.5).toFixed(1)}" height="${bh.toFixed(1)}" fill="#111418" opacity="0.86"></rect>`;
+  }).join("");
+
+  const mx = Math.max(padL, Math.min(padL + plotW, xOf(h.mean)));
+  const mdx = Math.max(padL, Math.min(padL + plotW, xOf(h.median)));
+
+  host.innerHTML = `
+    <svg viewBox="0 0 ${w} ${height}" width="100%" style="background:#ffffff;" role="img" aria-label="Distribution histogram">
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#d4d8df" stroke-width="1"/>
+      <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#111418" stroke-width="1"/>
+      ${bars}
+      <line x1="${mx.toFixed(1)}" y1="${padT}" x2="${mx.toFixed(1)}" y2="${padT + plotH}" stroke="#111418" stroke-width="1.6"/>
+      <line x1="${mdx.toFixed(1)}" y1="${padT}" x2="${mdx.toFixed(1)}" y2="${padT + plotH}" stroke="#ea580c" stroke-width="1.6" stroke-dasharray="3 2"/>
+      <text x="${padL}" y="${height - 7}" fill="#6b7280" font-size="10" font-family="monospace">${lo.toFixed(2)}</text>
+      <text x="${(w - padR).toFixed(1)}" y="${height - 7}" text-anchor="end" fill="#6b7280" font-size="10" font-family="monospace">${hi.toFixed(2)}</text>
+      <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" fill="#6b7280" font-size="9.5" font-family="monospace">${maxC}</text>
+    </svg>
+  `;
+  document.getElementById("histMetaLine").textContent =
+    `n=${h.n}  M=${h.mean.toFixed(3)} (solid)  Mdn=${h.median.toFixed(3)} (orange dash)  SD=${h.sd.toFixed(3)}  Skew=${h.skew.toFixed(2)}  Zero=${h.zero_pct.toFixed(1)}%`;
+}
+
+function renderCoverageSvg(cov) {
+  const host = document.getElementById("covSvgHost");
+  if (!cov || !cov.length) {
+    host.innerHTML = `<div class="mono-note">No coverage columns available.</div>`;
+    return;
+  }
+  const w = 400, rowH = 22, padL = 96, padR = 54, plotW = w - padL - padR;
+  const h = cov.length * rowH + 10;
+  const bars = cov.map((c, i) => {
+    const y = 4 + i * rowH;
+    const bw = Math.max(2, (c.pct_nonzero / 100.0) * plotW);
+    const fill = c.pct_nonzero < 98.0 ? "#ea580c" : "#111418";
+    const lblRight = c.mean_hits !== null ? `${c.pct_nonzero.toFixed(1)}% (${c.mean_hits.toFixed(1)})` : `${c.pct_nonzero.toFixed(1)}%`;
+    return `
+      <text x="${padL - 6}" y="${y + 13}" text-anchor="end" fill="#111418" font-size="10.5" font-family="monospace">${esc(c.family)}</text>
+      <rect x="${padL}" y="${y + 4}" width="${plotW}" height="10" fill="#e5e7eb"/>
+      <rect x="${padL}" y="${y + 4}" width="${bw.toFixed(1)}" height="10" fill="${fill}"/>
+      <text x="${w - 2}" y="${y + 13}" text-anchor="end" fill="${fill}" font-size="10" font-family="monospace">${lblRight}</text>
+    `;
+  }).join("");
+  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="background:#ffffff;" role="img" aria-label="Lexicon coverage bar chart">${bars}</svg>`;
+}
+
+function renderGroupComparison(gc) {
+  const sec = document.getElementById("groupSection");
+  if (!gc || !gc.rows || !gc.rows.length) {
+    sec.style.display = "none";
+    return;
+  }
+  sec.style.display = "block";
+  document.getElementById("groupHeading").textContent =
+    `Group Comparison (${gc.group_col}: ${gc.group_a} [n=${gc.n_a}] vs ${gc.group_b} [n=${gc.n_b}])`;
+  document.getElementById("grpMeanA").textContent = `M(${gc.group_a})`;
+  document.getElementById("grpMeanB").textContent = `M(${gc.group_b})`;
+
+  const top = gc.rows.slice(0, 10);
+  const maxD = Math.max(...top.map(r => r.abs_d), 0.1);
+  const w = 440, rowH = 24, padL = 165, padR = 54, mid = padL + (w - padL - padR) / 2, halfW = (w - padL - padR) / 2 - 4;
+  const h = top.length * rowH + 10;
+  const bars = top.map((r, i) => {
+    const y = 5 + i * rowH;
+    const bw = Math.max(2, (r.abs_d / maxD) * halfW);
+    const x = r.cohen_d >= 0 ? mid : (mid - bw);
+    const fill = r.cohen_d >= 0 ? "#111418" : "#ea580c";
+    return `
+      <text x="${padL - 5}" y="${y + 15}" text-anchor="end" fill="#111418" font-size="10.5" font-family="monospace">${esc(r.feature.slice(0, 23))}</text>
+      <rect x="${x.toFixed(1)}" y="${y + 5}" width="${bw.toFixed(1)}" height="11" fill="${fill}"/>
+      <text x="${w - 2}" y="${y + 15}" text-anchor="end" fill="${fill}" font-size="10" font-weight="600" font-family="monospace">${r.cohen_d >= 0 ? "+" : ""}${r.cohen_d.toFixed(2)}</text>
+    `;
+  }).join("");
+  document.getElementById("groupSvgHost").innerHTML =
+    `<div class="chart-toolbar"><strong style="font-size:11.5px;">Top Effect Sizes (Cohen's d)</strong></div><svg viewBox="0 0 ${w} ${h}" width="100%" style="background:#ffffff;"><line x1="${mid}" y1="2" x2="${mid}" y2="${h - 2}" stroke="#d4d8df"/>${bars}</svg>`;
+
+  document.getElementById("groupTableBody").innerHTML = gc.rows.map(r => `
+    <tr>
+      <td><code>${esc(r.feature)}</code></td>
+      <td class="num">${r.mean_a.toFixed(3)}</td>
+      <td class="num">${r.mean_b.toFixed(3)}</td>
+      <td class="num">${r.t_stat.toFixed(2)}</td>
+      <td class="num">${r.q_fdr < 0.001 ? "&lt;.001" : r.q_fdr.toFixed(3)}</td>
+      <td class="num"><span class="delta-txt">${r.cohen_d >= 0 ? "+" : ""}${r.cohen_d.toFixed(2)}</span></td>
+    </tr>
+  `).join("");
+}
+
+async function loadCorpusAnalytics(resultsPath, sourcePath = "", histCol = "", groupCol = "") {
+  const myGen = ++analyticsGen;
+  const status = document.getElementById("batchStatus");
+  try {
+    const res = await fetchBounded("/api/analyze-corpus", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        results_path: resultsPath,
+        source_path: sourcePath,
+        hist_col: histCol,
+        group_col: groupCol,
+      }),
+    }, 30000);
+    const data = await res.json();
+    if (myGen !== analyticsGen) return;
+    if (!res.ok) throw new Error(data.error || "Analytics failed");
+
+    lastCorpusState = data;
+    document.getElementById("corpusAnalyticsBox").style.display = "block";
+    document.getElementById("telDocs").textContent = String(data.n_docs);
+    document.getElementById("telDocsSub").textContent = `${data.n_columns} columns analyzed`;
+    document.getElementById("topCorpusReadout").textContent = data.results_path;
+
+    const hSel = document.getElementById("histColSelect");
+    hSel.innerHTML = data.numeric_cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    hSel.value = data.histogram.feature;
+    hSel.onchange = () => loadCorpusAnalytics(resultsPath, sourcePath, hSel.value, document.getElementById("groupColSelect").value || "");
+
+    const gSel = document.getElementById("groupColSelect");
+    gSel.innerHTML = (data.available_group_cols || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    if (data.group_comparison) gSel.value = data.group_comparison.group_col;
+    gSel.onchange = () => loadCorpusAnalytics(resultsPath, sourcePath, hSel.value, gSel.value);
+
+    renderHistogramSvg(data.histogram);
+    renderCoverageSvg(data.coverage);
+    document.getElementById("apaDescBody").innerHTML = data.descriptives.map(d => `
+      <tr>
+        <td><code>${esc(d.feature)}</code></td>
+        <td class="num">${d.n}</td>
+        <td class="num">${d.mean.toFixed(3)}</td>
+        <td class="num">${d.sd.toFixed(3)}</td>
+        <td class="num">${d.median.toFixed(3)}</td>
+        <td class="num">${d.iqr.toFixed(3)}</td>
+        <td class="num">${d.skew.toFixed(2)}</td>
+        <td class="num">${d.zero_pct.toFixed(1)}%</td>
+      </tr>
+    `).join("");
+    renderGroupComparison(data.group_comparison);
+    status.textContent = `Loaded analytics for ${data.n_docs} documents (${data.n_columns} columns).`;
+  } catch (e) {
+    if (myGen === analyticsGen) {
+      status.textContent = e.message;
+      status.className = "mono-note err";
+    }
   }
 }
 
@@ -970,12 +1047,7 @@ function renderSwissSvg(diffs) {
       <text x="${w - 2}" y="${y + 16}" text-anchor="end" fill="${fill}" font-size="10.5" font-weight="600" font-family="ui-monospace, Consolas, monospace">${sign}${d.delta.toFixed(4)}</text>
     `;
   }).join("");
-  host.innerHTML = `
-    <svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Swiss diverging bar chart of top SEANCE shifts">
-      <line x1="${mid}" y1="2" x2="${mid}" y2="${h - 2}" stroke="var(--line)" stroke-width="1"/>
-      ${bars}
-    </svg>
-  `;
+  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Swiss diverging bar chart"><line x1="${mid}" y1="2" x2="${mid}" y2="${h - 2}" stroke="var(--line)" stroke-width="1"/>${bars}</svg>`;
 }
 
 function renderFilteredRows() {
@@ -1031,25 +1103,19 @@ async function runInspect() {
     if (myGen !== inspectGen) return;
     if (!res.ok) throw new Error(data.error || "Inspect failed");
 
-    const cards = (data.summary_cards || []).filter(c =>
-      ["nwords", "vader_compound", "polarity", "Valence"].includes(c.key)
-    );
+    const cards = (data.summary_cards || []).filter(c => ["nwords", "vader_compound", "polarity", "Valence"].includes(c.key));
     const stripCells = [
       { lbl: "Words", val: data.nwords, sub: `${data.n_features} columns` },
-      { lbl: "Divergent Indices", val: data.n_changed, sub: data.top_diff ? `top: ${data.top_diff.feature}` : "byte-exact match", isAlert: data.n_changed > 0 },
+      { lbl: "Sensitive Indices", val: data.n_changed, sub: data.top_diff ? `top: ${data.top_diff.feature}` : "identical scores", isAlert: data.n_changed > 0 },
     ];
     for (const c of cards.slice(1, 3)) {
       const ch = Math.abs(c.delta) > 1e-9;
       stripCells.push({
         lbl: c.label,
         val: fmtNum(c.corrected),
-        sub: `legacy ${fmtNum(c.legacy)} (${c.delta >= 0 ? "+" : ""}${fmtNum(c.delta)})`,
+        sub: `1.2.0 Exact ${fmtNum(c.legacy)} (${c.delta >= 0 ? "+" : ""}${fmtNum(c.delta)})`,
         isAlert: ch,
       });
-    }
-    while (stripCells.length < 4 && cards[0]) {
-      const c = cards[cards.length - 1];
-      stripCells.push({ lbl: c.label, val: fmtNum(c.corrected), sub: `legacy ${fmtNum(c.legacy)}`, isAlert: false });
     }
     document.getElementById("kpiStrip").innerHTML = stripCells.slice(0, 4).map(cell => `
       <div class="readout-cell">
@@ -1062,8 +1128,8 @@ async function runInspect() {
     const toks = data.token_annotations || [];
     const bleedCount = toks.filter(t => t.negated_legacy && !t.negated_corrected).length;
     document.getElementById("negSummaryLbl").textContent = bleedCount > 0
-      ? `${bleedCount} token(s) rescued from Legacy cross-sentence bleed`
-      : "No cross-sentence negation bleed";
+      ? `${bleedCount} token(s) preserved by sentence-bounded _neg_3 scope`
+      : "Sentence-bounded and 1.2.0 Exact negation scopes match";
     document.getElementById("tokenStrip").innerHTML = toks.map(t => {
       let cls = "tok";
       if (t.is_negator) cls += " cue";
@@ -1075,25 +1141,21 @@ async function runInspect() {
     const diffs = data.diffs || [];
     renderSwissSvg(diffs);
     document.getElementById("diffCountSub").textContent = `${data.n_changed} normalized · ${data.n_coverage_changed} hit-count diffs`;
-    const diffBody = document.getElementById("diffTableBody");
-    if (!diffs.length) {
-      diffBody.innerHTML = `<tr><td colspan="4" class="mono-note">Legacy 1.2.0 and Corrected 2.0 match identically.</td></tr>`;
-    } else {
-      diffBody.innerHTML = diffs.slice(0, 40).map(d => `
-        <tr>
-          <td><code>${esc(d.feature)}</code></td>
-          <td class="num">${esc(fmtNum(d.legacy))}</td>
-          <td class="num">${esc(fmtNum(d.corrected))}</td>
-          <td class="num"><span class="delta-txt">${d.delta >= 0 ? "+" : ""}${esc(fmtNum(d.delta))}</span></td>
-        </tr>
-      `).join("");
-    }
+    document.getElementById("diffTableBody").innerHTML = diffs.length
+      ? diffs.slice(0, 40).map(d => `
+          <tr>
+            <td><code>${esc(d.feature)}</code></td>
+            <td class="num">${esc(fmtNum(d.legacy))}</td>
+            <td class="num">${esc(fmtNum(d.corrected))}</td>
+            <td class="num"><span class="delta-txt">${d.delta >= 0 ? "+" : ""}${esc(fmtNum(d.delta))}</span></td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="4" class="mono-note">1.2.0 Exact and Revised match identically.</td></tr>`;
 
     lastAllRows = data.rows || [];
     renderFilteredRows();
   } catch (e) {
-    if (myGen !== inspectGen) return;
-    document.getElementById("negSummaryLbl").textContent = e.message;
+    if (myGen === inspectGen) document.getElementById("negSummaryLbl").textContent = e.message;
   } finally {
     if (myGen === inspectGen) btn.disabled = false;
   }
@@ -1174,7 +1236,8 @@ async function runBatch() {
       }, 5000);
 
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td><code>${esc(jd.outfile)}</code></td><td>${esc(batchMode)}</td><td class="num">${jd.n_docs}</td><td class="num">${jd.docs_per_sec}</td><td class="num">${esc(sizeStr)}</td>`;
+      const modeLbl = batchMode === "legacy" ? "1.2.0 Exact" : "Revised";
+      tr.innerHTML = `<td><code>${esc(jd.outfile)}</code></td><td>${esc(modeLbl)}</td><td class="num">${jd.n_docs}</td><td class="num">${jd.docs_per_sec}</td><td class="num">${esc(sizeStr)}</td>`;
       document.getElementById("sessionTableBody").prepend(tr);
 
       const diffSec = document.getElementById("diffReportSection");
@@ -1184,6 +1247,8 @@ async function runBatch() {
       } else {
         diffSec.style.display = "none";
       }
+
+      loadCorpusAnalytics(jd.outfile, jd.input_path || "");
       break;
     }
   } catch (e) {
@@ -1195,9 +1260,7 @@ async function runBatch() {
   }
 }
 
-document.querySelectorAll(".mode-tab").forEach(btn => {
-  btn.addEventListener("click", () => switchView(btn.dataset.view));
-});
+document.querySelectorAll(".mode-tab").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
 document.querySelectorAll("#modeSeg .seg-opt").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#modeSeg .seg-opt").forEach(b => b.classList.remove("active"));
@@ -1212,6 +1275,7 @@ document.querySelectorAll("#fmtSeg .seg-opt").forEach(btn => {
     batchFmt = btn.dataset.fmt;
   });
 });
+
 document.getElementById("selectAllIdx").addEventListener("click", () => {
   document.querySelectorAll("#batchFamilies input").forEach(i => { i.checked = true; });
   updateLexCount();
@@ -1232,6 +1296,22 @@ document.getElementById("browseDirBtn").addEventListener("click", () => browsePa
 document.getElementById("browseTableBtn").addEventListener("click", () => browsePath("table", "batchInput"));
 document.getElementById("browseSaveBtn").addEventListener("click", () => browsePath("save", "batchOutput"));
 document.getElementById("browseVadBtn").addEventListener("click", () => browsePath("vad", "batchCustomVad"));
+document.getElementById("loadResultsBtn").addEventListener("click", () => {
+  browsePath("results", null, p => loadCorpusAnalytics(p, document.getElementById("batchInput").value.trim()));
+});
+document.getElementById("dlHistSvgBtn").addEventListener("click", () => downloadSvg("histSvgHost", "seance_histogram.svg"));
+document.getElementById("dlCovSvgBtn").addEventListener("click", () => downloadSvg("covSvgHost", "seance_coverage.svg"));
+document.getElementById("dlGroupSvgBtn").addEventListener("click", () => downloadSvg("groupSvgHost", "seance_group_cohen_d.svg"));
+document.getElementById("copyApaBtn").addEventListener("click", () => {
+  if (!lastCorpusState || !lastCorpusState.descriptives) return;
+  const header = "index,n,M,SD,Mdn,IQR,skew,zero_pct";
+  const rows = lastCorpusState.descriptives.map(d =>
+    `${d.feature},${d.n},${d.mean.toFixed(4)},${d.sd.toFixed(4)},${d.median.toFixed(4)},${d.iqr.toFixed(4)},${d.skew.toFixed(3)},${d.zero_pct.toFixed(2)}`
+  );
+  navigator.clipboard?.writeText([header, ...rows].join("\n"));
+  document.getElementById("copyApaBtn").textContent = "Copied!";
+  setTimeout(() => { document.getElementById("copyApaBtn").textContent = "Copy APA CSV"; }, 1200);
+});
 
 document.querySelectorAll(".preset-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -1257,7 +1337,12 @@ document.getElementById("inspectText").addEventListener("keydown", e => {
 
 renderFamilies();
 updateLexCount();
-checkHealth().then(runInspect);
+checkHealth().then(() => {
+  runInspect();
+  const qp = new URLSearchParams(window.location.search);
+  const resParam = qp.get("results");
+  if (resParam) loadCorpusAnalytics(resParam, qp.get("source") || "", qp.get("hist") || "", qp.get("group") || "");
+});
 </script>
 </body>
 </html>
