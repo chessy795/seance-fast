@@ -310,8 +310,11 @@
     letter-spacing: 0.04em;
     color: var(--ink);
     background: var(--sheet-bg);
+  }
+  .scroll-table table.booktabs thead th {
     position: sticky;
     top: 0;
+    z-index: 3;
   }
   table.booktabs tbody td { padding: 5px 8px; border-bottom: 1px solid var(--line); }
   table.booktabs tbody tr:last-child td { border-bottom: none; }
@@ -364,8 +367,15 @@
     align-items: start;
     margin-bottom: 14px;
   }
+  .group-split {
+    display: grid;
+    grid-template-columns: 0.82fr 1.18fr;
+    gap: 14px;
+    align-items: start;
+    margin-bottom: 14px;
+  }
   @media (max-width: 1050px) {
-    .inspector-split { grid-template-columns: 1fr; }
+    .inspector-split, .group-split { grid-template-columns: 1fr; }
   }
   .scroll-table {
     max-height: 255px;
@@ -605,17 +615,17 @@
               <button id="dlGroupSvgBtn" class="hair-btn" type="button">SVG</button>
             </div>
           </div>
-          <div class="inspector-split">
+          <div class="group-split">
             <div class="chart-frame" id="groupSvgHost"></div>
             <div class="scroll-table" style="margin-bottom:0;">
-              <table class="booktabs">
+              <table class="booktabs" style="font-size:11.5px;">
                 <thead>
                   <tr>
                     <th>Index</th>
                     <th class="num" id="grpMeanA">M(A)</th>
                     <th class="num" id="grpMeanB">M(B)</th>
                     <th class="num">t</th>
-                    <th class="num">q(FDR)</th>
+                    <th class="num">q</th>
                     <th class="num">d</th>
                   </tr>
                 </thead>
@@ -783,6 +793,8 @@ function switchView(view) {
   document.getElementById("rack-inspector").style.display = view === "inspector" ? "flex" : "none";
   document.getElementById("sheet-corpus").classList.toggle("active", view === "corpus");
   document.getElementById("sheet-inspector").classList.toggle("active", view === "inspector");
+  const mainSheet = document.querySelector("main.sheet");
+  if (mainSheet) mainSheet.scrollTop = 0;
 }
 
 function renderFamilies() {
@@ -908,15 +920,15 @@ function renderCoverageSvg(cov) {
     host.innerHTML = `<div class="mono-note">No coverage columns available.</div>`;
     return;
   }
-  const w = 400, rowH = 22, padL = 96, padR = 54, plotW = w - padL - padR;
-  const h = cov.length * rowH + 10;
+  const w = 430, rowH = 21, padL = 116, padR = 114, plotW = w - padL - padR;
+  const h = cov.length * rowH + 8;
   const bars = cov.map((c, i) => {
-    const y = 4 + i * rowH;
+    const y = 3 + i * rowH;
     const bw = Math.max(2, (c.pct_nonzero / 100.0) * plotW);
     const fill = c.pct_nonzero < 98.0 ? "#ea580c" : "#111418";
     const lblRight = c.mean_hits !== null ? `${c.pct_nonzero.toFixed(1)}% (${c.mean_hits.toFixed(1)})` : `${c.pct_nonzero.toFixed(1)}%`;
     return `
-      <text x="${padL - 6}" y="${y + 13}" text-anchor="end" fill="#111418" font-size="10.5" font-family="monospace">${esc(c.family)}</text>
+      <text x="${padL - 8}" y="${y + 13}" text-anchor="end" fill="#111418" font-size="10.5" font-family="monospace">${esc(c.family)}</text>
       <rect x="${padL}" y="${y + 4}" width="${plotW}" height="10" fill="#e5e7eb"/>
       <rect x="${padL}" y="${y + 4}" width="${bw.toFixed(1)}" height="10" fill="${fill}"/>
       <text x="${w - 2}" y="${y + 13}" text-anchor="end" fill="${fill}" font-size="10" font-family="monospace">${lblRight}</text>
@@ -957,10 +969,10 @@ function renderGroupComparison(gc) {
 
   document.getElementById("groupTableBody").innerHTML = gc.rows.map(r => `
     <tr>
-      <td><code>${esc(r.feature)}</code></td>
-      <td class="num">${r.mean_a.toFixed(3)}</td>
-      <td class="num">${r.mean_b.toFixed(3)}</td>
-      <td class="num">${r.t_stat.toFixed(2)}</td>
+      <td style="max-width:145px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><code>${esc(r.feature)}</code></td>
+      <td class="num">${r.mean_a.toFixed(2)}</td>
+      <td class="num">${r.mean_b.toFixed(2)}</td>
+      <td class="num">${r.t_stat.toFixed(1)}</td>
       <td class="num">${r.q_fdr < 0.001 ? "&lt;.001" : r.q_fdr.toFixed(3)}</td>
       <td class="num"><span class="delta-txt">${r.cohen_d >= 0 ? "+" : ""}${r.cohen_d.toFixed(2)}</span></td>
     </tr>
