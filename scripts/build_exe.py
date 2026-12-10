@@ -18,9 +18,9 @@ def make_icon(out_ico: Path) -> None:
     size = 256
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    # Sketch-Engine maritime navy base with crisp sky-blue left accent stripe
-    draw.rounded_rectangle([12, 12, size - 12, size - 12], radius=24, fill="#134461")
-    draw.rectangle([12, 40, 28, size - 40], fill="#4fb5e6")
+    # Direction A Swiss Scientific Instrument: matte obsidian base + Signal Orange top bar
+    draw.rounded_rectangle([12, 12, size - 12, size - 12], radius=16, fill="#111418")
+    draw.rectangle([12, 12, size - 12, 34], fill="#ea580c")
     try:
         font = ImageFont.truetype("segoeui.ttf", 112)
     except Exception:
@@ -29,9 +29,9 @@ def make_icon(out_ico: Path) -> None:
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
     draw.text(
-        ((size - tw) / 2 + 4, (size - th) / 2 - bbox[1] - 4),
+        ((size - tw) / 2, (size - th) / 2 - bbox[1] + 6),
         "S2",
-        fill="#d8eff7",
+        fill="#ffffff",
         font=font,
     )
     img.save(out_ico, format="ICO", sizes=[(256, 256), (128, 128), (64, 64), (32, 32), (16, 16)])
