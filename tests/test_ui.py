@@ -40,7 +40,7 @@ def test_ui_health_inspect_and_batch_job(tmp_path: Path) -> None:
         with _NO_PROXY_OPENER.open(f"{base}/", timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode("utf-8")
-            assert "Cognition" in html and "SE" in html
+            assert "SEANCE 2.0" in html and "DASHBOARD" in html
             assert "https://" not in html and "http://" not in html
 
         # 2. Health endpoint
